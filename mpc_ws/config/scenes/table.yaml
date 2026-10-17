@@ -1,0 +1,49 @@
+# Obstacle scene — ONE definition, injected into BOTH engines.
+#
+#   Pinocchio/Coal : src/collision.py appends these as GeometryObjects
+#                    -> what the PLANNER queries, thousands of times
+#   MuJoCo         : scripts/make_scene.py writes them into an MJCF
+#                    -> the INDEPENDENT validator
+#
+# Defining them twice by hand is how you get a planner that is confidently
+# wrong. The asymmetry that matters: a false negative (planner says free,
+# reality collides) is a crash; a false positive only costs efficiency. So the
+# planner's geometry is INFLATED by `safety_margin`, never deflated.
+
+name: table
+
+# Metres. Added to every collision object's radius on the PLANNER side only.
+safety_margin: 0.02
+
+# The UR5e base sits at the origin; its working volume at the 'home' posture is
+# around y = +0.5, z = +0.5. Everything below is placed clear of the shoulder,
+# which is at [0, 0, 0.163] — put a slab over that and every configuration is
+# in collision, which is exactly the first scene we wrote.
+# The MuJoCo scene already contains an infinite ground plane. The planner's
+# model does NOT get one for free, and omitting it was a real bug: 856/2000
+# sampled configurations were called collision-free by the planner while
+# MuJoCo had the arm through the floor. Declared here so both sides agree.
+# `make_scene.py` skips it (MuJoCo already has one); only the planner adds it.
+ground:
+  z: 0.0
+  extent: 4.0        # planner models it as a large slab, not an infinite plane
+
+obstacles:
+  # Work surface the arm must stay above.
+  - name: table_top
+    type: box
+    size: [0.80, 0.40, 0.04]      # full extents
+    pos: [-0.10, 0.62, 0.22]
+    rgba: [0.55, 0.55, 0.58, 1.0]
+
+  # Pillar standing on the table, directly between start and goal, so the
+  # planner must commit to going left or right of it. That choice is a
+  # homotopy class, and it is the thing a local optimiser cannot change.
+  # Placed in the MIDDLE of the reachable volume, not at its edge: if one side
+  # is unreachable there is no choice to make, and the scene cannot demonstrate
+  # the homotopy problem it exists to demonstrate.
+  - name: pillar
+    type: box
+    size: [0.08, 0.08, 0.40]
+    pos: [-0.10, 0.68, 0.44]
+    rgba: [0.77, 0.27, 0.21, 1.0]

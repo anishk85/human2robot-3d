@@ -94,6 +94,10 @@ All components are measured against ground-truth benchmarks (**HO-Cap** and **HO
 │   ├── orientation_budget.py   # Analysis of required tool roll/pitch/yaw angles
 │   ├── config/                 # Robot configurations (UR5e) and collision scenes
 │   └── src/                    # Pinocchio IK, collision checking, and planning
+├── mpc_ws/                     # Model Predictive Control workspace for UR5e
+│   ├── src/                    # MPC trajectory generation, collision avoidance, QP solvers
+│   ├── scripts/                # Execution & retargeting verification scripts
+│   └── tests/                  # MPC unit & dynamics test suite
 ├── markers/                    # Printable ChArUco and ArUco metric calibration targets
 │   ├── make_markers.py         # Target generator script (with millimeter scale ruler)
 │   └── aruco_targets_A4.pdf    # Production-ready printable calibration sheets
@@ -123,8 +127,8 @@ We recommend creating the conda environment using the provided environment file:
 
 ```bash
 # Clone the repository
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
+git clone https://github.com/anishk85/human2robot-3d.git
+cd human2robot-3d
 
 # Create perception environment
 conda env create -f environment.yml

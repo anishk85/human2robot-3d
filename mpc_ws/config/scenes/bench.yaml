@@ -1,0 +1,71 @@
+# The arena workcell, as the PLANNER sees it.
+#
+# arena.xml draws the pedestal and bench; this file declares them so the
+# planner and MPC know they are solid. Furniture that exists visually but not
+# in the collision model is the single most effective way to produce a
+# confidently wrong plan.
+#
+# Geometry here must match robots/ur5e/arena.xml. Where they disagree, the
+# MuJoCo replay check in tests/test_planner.py catches it.
+
+name: bench
+safety_margin: 0.02
+
+# Floor is at z = -0.70 in the arena (the arm sits on a pedestal), so the
+# planner's ground slab moves with it.
+ground:
+  z: -0.70
+  extent: 4.0
+
+obstacles:
+  # Pedestal the arm is bolted to. Excluded from the base link automatically
+  # (src/collision.py drops pairs with joints <= 1), but the forearm and wrist
+  # can still swing into it.
+  # in_base: already drawn by arena.xml. Declared here only so the PLANNER
+  # knows it is solid; make_scene.py skips it to avoid a duplicate body.
+  - name: pedestal
+    in_base: true
+    attached_to_base: true     # the arm is bolted to it; base links skip it
+    type: box
+    size: [0.22, 0.22, 0.70]
+    pos: [0.0, 0.0, -0.35]
+    rgba: [0.22, 0.23, 0.25, 1.0]
+
+  # Work surface: robosuite TableArena proportions, top face at z = 0.20.
+  - name: bench_top
+    in_base: true
+    type: box
+    size: [0.80, 0.60, 0.05]
+    pos: [0.0, 0.62, 0.175]
+    rgba: [0.80, 0.78, 0.74, 1.0]
+
+  # Bench legs. Omitting them left 9/800 configurations that the planner called
+  # free while MuJoCo registered contact — the dangerous direction. Anything
+  # drawn with contype=1 in the arena must appear here too.
+  - name: leg_nx_ny
+    in_base: true
+    type: box
+    size: [0.04, 0.04, 0.82]
+    pos: [-0.36, 0.36, -0.26]
+    rgba: [0.33, 0.34, 0.36, 1.0]
+
+  - name: leg_px_ny
+    in_base: true
+    type: box
+    size: [0.04, 0.04, 0.82]
+    pos: [0.36, 0.36, -0.26]
+    rgba: [0.33, 0.34, 0.36, 1.0]
+
+  - name: leg_nx_py
+    in_base: true
+    type: box
+    size: [0.04, 0.04, 0.82]
+    pos: [-0.36, 0.88, -0.26]
+    rgba: [0.33, 0.34, 0.36, 1.0]
+
+  - name: leg_px_py
+    in_base: true
+    type: box
+    size: [0.04, 0.04, 0.82]
+    pos: [0.36, 0.88, -0.26]
+    rgba: [0.33, 0.34, 0.36, 1.0]

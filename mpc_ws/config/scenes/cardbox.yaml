@@ -1,0 +1,72 @@
+# The cardbox tabletop, reconstructed from a phone video.
+#
+# Geometry here is measured, not drawn. The world frame of the reconstruction has its origin at
+# ArUco scene tag 0 with z along the table normal; this file expresses the same scene in the arm's
+# base frame, which is where the planner and MPC work, by subtracting the base position
+# (0.30, -0.55, 0) that the arm is mounted at on the table.
+#
+# Provenance of each number:
+#   table plane and metric scale  two 150 mm ArUco tags, 60.43 cm apart, coplanar to 1.87 deg
+#   box size                      SAM 3D mesh, scale solved against the SAM 2 silhouette
+#   box pose                      its own 40 mm tag in the reference frame
+#   table height off the floor    ASSUMED 0.74 m; nothing in a single tabletop view measures it,
+#                                 and it only shifts the whole scene against the floor
+#   table extent                  ASSUMED generous beyond what the camera sees
+#
+# This must stay consistent with the generated MJCF: geometry that exists visually but not in the
+# collision model is how a confidently wrong plan gets made.
+
+name: cardbox
+safety_margin: 0.015
+
+ground:
+  z: -0.74
+  extent: 4.0
+
+obstacles:
+  # The desk the arm is bolted to and the box sits on. Its top surface is the tag plane, z = 0,
+  # so every measured quantity drops in without a further offset.
+  - name: table_top
+    attached_to_base: true      # the arm is mounted on it; base links skip the pair
+    type: box
+    pos: [0.025, 0.425, -0.02]
+    size: [1.35, 1.15, 0.04]
+    rgba: [0.62, 0.47, 0.33, 1]
+
+  # Legs. Nothing in the video measures them -- the camera never sees under the table -- so they
+  # are placed 8 cm in from each corner of the measured top and run down to the assumed floor.
+  # They are listed as real obstacles rather than decoration because the planner should refuse a
+  # path that swings the elbow through one, even though every pose used so far is well above them.
+  - name: leg_near_left
+    attached_to_base: true
+    type: box
+    pos: [-0.570, -0.070, -0.390]
+    size: [0.07, 0.07, 0.70]
+    rgba: [0.35, 0.27, 0.19, 1]
+  - name: leg_near_right
+    attached_to_base: true
+    type: box
+    pos: [0.620, -0.070, -0.390]
+    size: [0.07, 0.07, 0.70]
+    rgba: [0.35, 0.27, 0.19, 1]
+  - name: leg_far_left
+    attached_to_base: true
+    type: box
+    pos: [-0.570, 0.920, -0.390]
+    size: [0.07, 0.07, 0.70]
+    rgba: [0.35, 0.27, 0.19, 1]
+  - name: leg_far_right
+    attached_to_base: true
+    type: box
+    pos: [0.620, 0.920, -0.390]
+    size: [0.07, 0.07, 0.70]
+    rgba: [0.35, 0.27, 0.19, 1]
+
+props:
+  # The cardboard box, free to be pushed, lifted and knocked over.
+  - name: cardbox
+    type: box
+    pos: [0.0361, 0.5098, 0.0349]
+    size: [0.1687, 0.0864, 0.0758]
+    mass: 0.12
+    rgba: [0.76, 0.61, 0.39, 1]
