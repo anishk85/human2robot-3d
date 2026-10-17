@@ -1,0 +1,119 @@
+<mujoco model="ur5e arena">
+  <!--
+    Presentation-quality workcell for the UR5e.
+
+    DESIGN NOTES
+    The robot base stays at the ORIGIN. Every task, posture, obstacle and
+    benchmark in this project is expressed in base coordinates, so moving the
+    base to a "realistic" height would silently invalidate all of them. Instead
+    the FLOOR is lowered and a pedestal fills the gap: visually the arm is
+    mounted on a plinth at working height, numerically nothing moved.
+
+    Dimensions follow robosuite's TableArena conventions (0.8 x 0.8 x 0.05
+    work surface, standard bench height) so the scene is comparable with the
+    manipulation literature rather than invented.
+
+    The pedestal is a REAL obstacle, not decoration — it is declared in
+    config/scenes/*.yaml so the planner and the MPC both know it exists.
+  -->
+  <include file="ur5e_torque.xml"/>
+
+  <statistic center="0 0.35 0.3" extent="1.6"/>
+
+  <visual>
+    <!-- Softer, warmer key light than the menagerie default; specular kept low
+         so the white links do not blow out on video. -->
+    <headlight diffuse="0.45 0.45 0.47" ambient="0.26 0.26 0.28" specular="0.1 0.1 0.1"/>
+    <rgba haze="0.86 0.88 0.91 1"/>
+    <global azimuth="135" elevation="-22" offwidth="1920" offheight="1080"/>
+    <quality shadowsize="4096" offsamples="8"/>
+    <map stiffness="700" shadowclip="1.5" shadowscale="0.6" zfar="30"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient"
+             rgb1="0.72 0.78 0.86" rgb2="0.95 0.96 0.97"
+             width="800" height="4800"/>
+
+    <texture type="2d" name="floor_tex" builtin="checker"
+             rgb1="0.62 0.63 0.65" rgb2="0.70 0.71 0.73"
+             width="512" height="512"/>
+    <material name="floor_mat" texture="floor_tex" texuniform="true"
+              texrepeat="8 8" reflectance="0.08" specular="0.1" shininess="0.1"/>
+
+    <material name="pedestal_mat" rgba="0.22 0.23 0.25 1"
+              reflectance="0.12" specular="0.35" shininess="0.4"/>
+    <material name="bench_mat" rgba="0.80 0.78 0.74 1"
+              reflectance="0.05" specular="0.15" shininess="0.2"/>
+    <material name="bench_edge_mat" rgba="0.33 0.34 0.36 1"
+              reflectance="0.1" specular="0.3" shininess="0.3"/>
+    <material name="accent_mat" rgba="0.77 0.27 0.21 1"
+              reflectance="0.05" specular="0.2"/>
+    <material name="goal_mat" rgba="0.21 0.52 0.34 0.55"/>
+  </asset>
+
+  <worldbody>
+    <!-- Three-point lighting: key, fill, rim. Only the key casts shadows, so
+         the arm reads clearly without a mess of overlapping shadows. -->
+    <light name="key"  pos="1.2 -0.6 2.6" dir="-0.4 0.25 -1"
+           directional="true" castshadow="true"
+           diffuse="0.55 0.55 0.54" specular="0.18 0.18 0.18"/>
+    <light name="fill" pos="-1.6 1.4 2.0" dir="0.55 -0.45 -1"
+           directional="true" castshadow="false"
+           diffuse="0.28 0.29 0.32" specular="0.02 0.02 0.02"/>
+    <light name="rim"  pos="0 2.6 1.6" dir="0 -1 -0.55"
+           directional="true" castshadow="false"
+           diffuse="0.20 0.21 0.24" specular="0.05 0.05 0.05"/>
+
+    <!-- Floor dropped so the pedestal is visible. Base of the arm is still z=0. -->
+    <geom name="floor" type="plane" pos="0 0 -0.70" size="0 0 0.05"
+          material="floor_mat" contype="1" conaffinity="1"/>
+
+    <!-- Pedestal: plinth + base flange. Declared as an obstacle in the scene
+         YAML, so the planner knows the arm cannot swing through it. -->
+    <body name="pedestal" pos="0 0 -0.35">
+      <geom name="pedestal_col" type="box" size="0.11 0.11 0.35"
+            material="pedestal_mat" contype="1" conaffinity="1"/>
+    </body>
+    <body name="pedestal_foot" pos="0 0 -0.675">
+      <geom name="pedestal_foot_g" type="box" size="0.22 0.22 0.025"
+            material="pedestal_mat" contype="1" conaffinity="1"/>
+    </body>
+
+    <!-- Work surface. robosuite TableArena: 0.8 x 0.8 x 0.05.
+         Top face at z = 0.20, within the arm's comfortable reach. -->
+    <body name="bench" pos="0 0.62 0.175">
+      <geom name="bench_top" type="box" size="0.40 0.30 0.025"
+            material="bench_mat" contype="1" conaffinity="1"/>
+      <geom name="bench_lip" type="box" pos="0 -0.30 0.004"
+            size="0.40 0.006 0.021" material="bench_edge_mat"
+            contype="0" conaffinity="0"/>
+    </body>
+    <body name="bench_legs" pos="0 0.62 -0.26">
+      <geom name="leg1" type="box" pos="-0.36 -0.26 0" size="0.02 0.02 0.41"
+            material="bench_edge_mat" contype="1" conaffinity="1"/>
+      <geom name="leg2" type="box" pos=" 0.36 -0.26 0" size="0.02 0.02 0.41"
+            material="bench_edge_mat" contype="1" conaffinity="1"/>
+      <geom name="leg3" type="box" pos="-0.36  0.26 0" size="0.02 0.02 0.41"
+            material="bench_edge_mat" contype="1" conaffinity="1"/>
+      <geom name="leg4" type="box" pos=" 0.36  0.26 0" size="0.02 0.02 0.41"
+            material="bench_edge_mat" contype="1" conaffinity="1"/>
+    </body>
+
+    <!-- ================= CAMERAS =================
+         Named views so every video in the project is framed identically and
+         can be regenerated. 'iso' is the default for demos: an oblique angle
+         shows lateral deviation, which a head-on view hides (the first
+         doorway video was shot head-on and the detour was invisible). -->
+    <camera name="iso"     pos="1.35 -0.55 1.15" xyaxes="0.38 0.93 0 -0.42 0.17 0.89"/>
+    <camera name="iso_far" pos="1.90 -0.95 1.45" xyaxes="0.44 0.90 0 -0.44 0.21 0.87"/>
+    <camera name="front"   pos="0.02 -1.45 0.85" xyaxes="1 0 0 0 0.45 0.89"/>
+    <camera name="side"    pos="1.65 0.60 0.80"  xyaxes="0 1 0 -0.42 0 0.91"/>
+    <camera name="top"     pos="0 0.55 2.00"     xyaxes="1 0 0 0 1 0"/>
+    <camera name="bench"   pos="0.75 -0.30 0.80" xyaxes="0.42 0.91 0 -0.38 0.17 0.91"/>
+    <!-- Tracks the wrist: useful for close work, and the closest thing to an
+         eye-in-hand view without mounting a camera on the flange. -->
+    <camera name="track"   mode="targetbody" target="wrist_2_link"
+            pos="1.25 -0.75 1.05"/>
+  </worldbody>
+</mujoco>

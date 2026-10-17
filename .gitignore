@@ -1,0 +1,137 @@
+# ==============================================================================
+# Cross-Embodiment Gap (.gitignore)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# AI Tooling & Internal Assistant Files
+# ------------------------------------------------------------------------------
+CLAUDE.md
+claude.md
+*claude*.md
+.claude/
+.claude*
+.cursor/
+.cursorrules
+.windsurf/
+.gemini/
+
+# ------------------------------------------------------------------------------
+# Internal Research Notes, Drafts, & Unpushed Markdown Docs
+# ------------------------------------------------------------------------------
+research_notes/
+reports/
+GPU_BLOCKED.md
+PIPELINE.md
+PIPELINE_PROPOSALS.md
+PROJECT_LOG.md
+RECORDING_GUIDE.md
+research_plan.md
+sota_2026_comparison.md
+WALKTHROUGH.md
+design_space.md
+stage1/PLAN_STAGE1.md
+mpc_ws/
+
+# ------------------------------------------------------------------------------
+# Datasets, Testing Footage, & Media
+# ------------------------------------------------------------------------------
+Dataset/
+Dataset_fixedK/
+proj_dataset_testing/
+Videos/
+data/
+stage1/data/
+stage2/data/
+
+# Video & Large Media Formats
+*.mp4
+*.mov
+*.MOV
+*.webm
+*.avi
+*.mkv
+*.flv
+
+# Archives & Compressed Files
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+
+# ------------------------------------------------------------------------------
+# Model Weights, Checkpoints, & License-Restricted Assets
+# ------------------------------------------------------------------------------
+stage1/models/
+mano/
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.onnx
+*.safetensors
+*.task
+*.pkl
+*.pickle
+*.npz
+*.npy
+
+# ------------------------------------------------------------------------------
+# Experiment Runs, Logs, & Simulation Output
+# ------------------------------------------------------------------------------
+runs/
+*.log
+*.out
+*.swp
+*~
+
+# ------------------------------------------------------------------------------
+# Third-Party Dependencies (Cloned Repositories)
+# ------------------------------------------------------------------------------
+third_party/
+
+# ------------------------------------------------------------------------------
+# Python & Virtual Environments
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing & Linting
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ------------------------------------------------------------------------------
+# IDE & Operating System
+# ------------------------------------------------------------------------------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+ehthumbs.db

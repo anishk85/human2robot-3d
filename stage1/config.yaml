@@ -1,0 +1,45 @@
+video:
+  target_fps: 30
+  height: 720
+static_filter:
+  min_segment_sec: 2.0
+  flow_thresh: 1.2          # median background flow magnitude (px/frame) allowed
+  border_frac: 0.18         # band around image border used as "background"
+hand:
+  backend: mediapipe_crop   # mediapipe | mediapipe_crop | wilor
+  min_conf: 0.3
+  crop_expand: 2.2
+  crop_size: 384
+  min_palm_frac: 0.035      # reject detections smaller than this fraction of image width
+  confirm_frames: 3
+  tta_scales: []            # e.g. [320, 384, 460] to fuse several crop resolutions
+depth:
+  backend: depth_anything_v2_metric
+  model: depth-anything/Depth-Anything-V2-Metric-Indoor-Large-hf
+  fallback_focal_frac: 0.8  # f = frac * width when intrinsics unknown
+tcp:
+  aperture_min_m: 0.015     # metric fallback only
+  aperture_max_m: 0.095
+  closed_ratio: 0.35        # thumb-index distance / palm width when pinched
+  open_ratio: 1.30          # ... when open
+  closure_thresh: 0.45      # sustained closure (pinch OR finger curl) counts as a grasp
+  grasp_aperture_thresh: 0.35
+  grasp_min_frames: 4
+  oneeuro_freq: 30.0
+  oneeuro_mincutoff: 1.2
+  oneeuro_beta: 0.25
+refine:
+  max_gap_frames: 5
+  median_window: 5
+  uv_median: 3             # landmark smoothing window (whole-hand shake)
+  enforce_skeleton: auto   # false | rigid | auto (apply only when the grasp signal is weak)
+  skeleton_span_thresh: 0.5
+  aperture_median: 7
+  max_step_m: 0.05          # 1.5 m/s at 30 fps; above this the tracker has jumped
+  min_run_frames: 5         # discard tracked runs shorter than this
+
+scene:
+  roi_radius_m: 0.15
+  min_roi_points: 200
+  n_points: 1024
+  hand_dilate_px: 18

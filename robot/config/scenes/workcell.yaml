@@ -1,0 +1,146 @@
+# Full task workcell: furniture + obstacles + manipulable objects.
+#
+# THREE KINDS OF THING, and the distinction matters:
+#
+#   obstacles  welded to the world. The planner and MPC must avoid them.
+#              Declared here so the collision model sees them — anything drawn
+#              in the MJCF but missing from this list produces a planner that
+#              is confidently wrong. (Omitting the bench legs cost 9/800
+#              false-negatives before it was caught.)
+#
+#   props      free bodies with mass. They can be pushed, lifted, knocked over.
+#              NOT in the planner's collision model: the arm is supposed to
+#              touch them. Treating a target object as an obstacle makes every
+#              manipulation task infeasible by construction.
+#
+#   markers    visual only, no collision. Goal regions and keep-out hints.
+#
+# Geometry must match robots/ur5e/arena.xml. tests/test_planner.py replays
+# every path through MuJoCo, which catches disagreement.
+
+name: workcell
+safety_margin: 0.02
+
+ground:
+  z: -0.70
+  extent: 4.0
+
+obstacles:
+  # ---- furniture already drawn by arena.xml -----------------------------
+  - name: pedestal
+    in_base: true
+    attached_to_base: true     # arm is bolted to it; base links skip it
+    type: box
+    size: [0.22, 0.22, 0.70]
+    pos: [0.0, 0.0, -0.35]
+    rgba: [0.22, 0.23, 0.25, 1.0]
+
+  - name: bench_top
+    in_base: true
+    type: box
+    size: [0.80, 0.60, 0.05]
+    pos: [0.0, 0.62, 0.175]
+    rgba: [0.80, 0.78, 0.74, 1.0]
+
+  - name: leg_nx_ny
+    in_base: true
+    type: box
+    size: [0.04, 0.04, 0.82]
+    pos: [-0.36, 0.36, -0.26]
+    rgba: [0.33, 0.34, 0.36, 1.0]
+  - name: leg_px_ny
+    in_base: true
+    type: box
+    size: [0.04, 0.04, 0.82]
+    pos: [0.36, 0.36, -0.26]
+    rgba: [0.33, 0.34, 0.36, 1.0]
+  - name: leg_nx_py
+    in_base: true
+    type: box
+    size: [0.04, 0.04, 0.82]
+    pos: [-0.36, 0.88, -0.26]
+    rgba: [0.33, 0.34, 0.36, 1.0]
+  - name: leg_px_py
+    in_base: true
+    type: box
+    size: [0.04, 0.04, 0.82]
+    pos: [0.36, 0.88, -0.26]
+    rgba: [0.33, 0.34, 0.36, 1.0]
+
+  # ---- task obstacles ----------------------------------------------------
+  # Doorway: two posts with a gap between them. The straight line from the
+  # near side to the far side threads the gap only if the approach is well
+  # centred — which is what makes it a benchmark rather than a formality.
+  # Geometry tuned by sweeping, not guessed. At y = 0.70 the far side of the
+  # aperture sat 0.93 m from the shoulder against a 0.85 m reach. With posts
+  # at x = +/-0.26 the place goals behind the doorway were unreachable on
+  # EVERY IK branch — the forearm clipped a post. x = +/-0.32 with the goals
+  # pulled toward the centre makes all eight task poses reachable and
+  # collision-free, while the aperture stays narrow enough to matter.
+  - name: post_left
+    type: box
+    size: [0.07, 0.07, 0.34]
+    pos: [-0.32, 0.58, 0.37]
+    rgba: [0.77, 0.27, 0.21, 1.0]
+
+  - name: post_right
+    type: box
+    size: [0.07, 0.07, 0.34]
+    pos: [0.32, 0.58, 0.37]
+    rgba: [0.77, 0.27, 0.21, 1.0]
+
+  # Overhead beam spanning the posts: a ceiling the arm must duck under.
+  # Converts the doorway into a genuine aperture rather than a slot that can
+  # be avoided by going over the top.
+  - name: lintel
+    type: box
+    size: [0.78, 0.07, 0.06]
+    pos: [0.0, 0.58, 0.74]
+    rgba: [0.77, 0.27, 0.21, 1.0]
+
+# ---- manipulable objects -------------------------------------------------
+# Masses chosen well under the UR5e's 5 kg payload. Bench top is at z = 0.20,
+# so a 0.05 m cube rests with its centre at z = 0.225.
+props:
+  - name: cube_a
+    type: box
+    size: [0.05, 0.05, 0.05]
+    pos: [-0.22, 0.40, 0.225]
+    mass: 0.25
+    rgba: [0.20, 0.42, 0.68, 1.0]
+
+  - name: cube_b
+    type: box
+    size: [0.05, 0.05, 0.05]
+    pos: [0.0, 0.40, 0.225]
+    mass: 0.25
+    rgba: [0.85, 0.65, 0.20, 1.0]
+
+  - name: cube_c
+    type: box
+    size: [0.06, 0.06, 0.06]
+    pos: [0.22, 0.40, 0.230]
+    mass: 0.40
+    rgba: [0.35, 0.58, 0.38, 1.0]
+
+  - name: puck
+    type: cylinder
+    radius: 0.045
+    length: 0.03
+    pos: [-0.10, 0.46, 0.215]
+    mass: 0.15
+    rgba: [0.55, 0.30, 0.65, 1.0]
+
+# ---- goal regions --------------------------------------------------------
+markers:
+  - name: goal_place
+    type: box
+    size: [0.14, 0.14, 0.004]
+    pos: [0.12, 0.74, 0.202]
+    rgba: [0.21, 0.52, 0.34, 0.55]
+
+  - name: goal_push
+    type: box
+    size: [0.12, 0.12, 0.004]
+    pos: [-0.12, 0.74, 0.202]
+    rgba: [0.21, 0.40, 0.68, 0.45]

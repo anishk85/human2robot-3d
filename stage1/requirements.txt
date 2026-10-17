@@ -1,0 +1,11 @@
+# stage-1 monocular pipeline
+numpy>=1.26
+opencv-python>=4.9
+scipy>=1.11
+mediapipe>=0.10.14        # today-path hand backend (CPU, no MANO licence)
+transformers>=4.44        # metric depth backend
+torch>=2.3                # already present
+rerun-sdk>=0.20           # 3D viz: camera frustum + skeleton + cloud
+open3d>=0.18              # FPS downsample, cloud IO
+pyyaml
+tqdm

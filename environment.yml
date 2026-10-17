@@ -1,0 +1,41 @@
+# Environment for the perception stack.
+#
+# Why this exists: depth-anything-3 pins numpy<2, which silently downgraded the base
+# environment and broke opencv-python-headless and rerun-sdk. The robot side has the mirror
+# problem already solved in robot/activate.sh, where ROS's global PYTHONPATH shadows conda with
+# a Pinocchio built against numpy 1.x. Two incompatible pins in one interpreter is not a
+# situation to manage by hand, so perception and control get separate environments.
+#
+#   conda env create -f environment.yml
+#   conda activate cegap
+#
+# The robot side keeps its own env:  source robot/activate.sh   (env: mpc)
+
+name: cegap
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - numpy=1.26            # pinned by depth-anything-3; everything else tolerates it
+  - scipy
+  - pyyaml
+  - tqdm
+  - pip:
+      # perception
+      - opencv-python==4.11.0.86
+      - mediapipe>=0.10.14          # legacy backend, kept for comparison
+      - ultralytics>=8.3            # WiLoR detector
+      - transformers>=4.44          # Depth-Anything-V2-Metric
+      - depth-anything-3            # DA3: depth plus predicted intrinsics
+      - smplx==0.1.28               # MANO, loaded from our converted .npz
+      - pytorch-lightning           # required to load the WiLoR checkpoint
+      - scikit-image                # WiLoR dataset utilities
+      - timm
+      - einops
+      # data and visualisation
+      - huggingface-hub
+      - matplotlib
+      - open3d
+      # torch is installed separately so the CUDA build matches the machine:
+      #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
