@@ -85,10 +85,18 @@ All components are measured against ground-truth benchmarks (**HO-Cap** and **HO
 │   │   ├── object_pose.py      # Tabletop 6D object pose fitting
 │   │   ├── mano_convert.py     # MANO model pickle to native numpy (.npz) converter
 │   │   └── viz_rerun.py        # 3D interactive inspection via Rerun SDK
-│   └── tests/                  # Math and coordinate convention unit tests
-├── stage2/                     # Representation bake-off & synthetic episode generation
-│   └── src/synth_episodes.py
-├── robot/                      # Robot kinematics & kinematic feasibility
+├── stage2/                     # 3D Diffusion Policy (DP3) & Imitation Learning
+│   ├── requirements.txt        # Policy training dependencies
+│   ├── README.md               # Architecture & empirical benchmark guide
+│   ├── data/synth/             # Procedural demonstration episodes
+│   ├── checkpoints/            # Trained policy weights (.pt)
+│   └── src/
+│       ├── dataset.py          # Canonical TCP-frame loader with action chunking
+│       ├── synth_episodes.py   # Procedural episode generator
+│       ├── train.py            # DP3 training engine with AMP FP16
+│       ├── eval_policy.py      # Scientific benchmark vs Constant Predictor control
+│       ├── sim_rollout.py      # Closed-loop MuJoCo rollout with Pinocchio IK
+│       └── models/             # PointNet++ local encoder, 1D U-Net, LinearNormalizer, DP3Policy
 │   ├── activate.sh             # Robot environment activation (mpc)
 │   ├── feasibility_study.py    # Multi-demo inverse kinematics feasibility tester
 │   ├── orientation_budget.py   # Analysis of required tool roll/pitch/yaw angles
@@ -181,6 +189,24 @@ Test whether the extracted demonstration trajectory is kinematically executable 
 
 ```bash
 python3 robot/feasibility_study.py
+```
+
+### Stage 2: 3D Policy Training (DP3)
+
+Train the 3D diffusion policy on canonical TCP-frame point clouds and proprioception:
+
+```bash
+# 1. Generate benchmark pick-and-place demonstration episodes:
+python3 stage2/src/synth_episodes.py --n 64 --out stage2/data/synth
+
+# 2. Train DP3 on local RTX 2050 (AMP FP16, peak VRAM ~785 MB):
+python3 stage2/src/train.py --data-dir stage2/data/synth --batch-size 32 --epochs 50
+
+# 3. Evaluate against the scientific Constant Predictor control baseline:
+python3 stage2/src/eval_policy.py --checkpoint stage2/checkpoints/best_checkpoint.pt
+
+# 4. Run closed-loop MuJoCo simulation rollout with Pinocchio IK:
+python3 stage2/src/sim_rollout.py --checkpoint stage2/checkpoints/best_checkpoint.pt
 ```
 
 ---
