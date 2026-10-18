@@ -88,12 +88,21 @@ def main():
     print(f"Loading checkpoint from {ckpt_path}...")
     ckpt = torch.load(ckpt_path, map_location=device)
     cfg = ckpt.get("args", {})
+    normalizer = None
+    if "normalizer_mean" in ckpt and "normalizer_std" in ckpt:
+        from models.normalizer import LinearNormalizer
+        normalizer = LinearNormalizer(
+            ckpt["normalizer_mean"].to(device),
+            ckpt["normalizer_std"].to(device),
+        ).to(device)
+
     policy = DP3Policy(
         action_dim=10,
         pred_horizon=cfg.get("pred_horizon", 16),
         cloud_dim=256,
         prop_dim=64,
         time_dim=128,
+        normalizer=normalizer,
     ).to(device)
     policy.load_state_dict(ckpt["model_state"])
     policy.eval()

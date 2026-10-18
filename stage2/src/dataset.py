@@ -162,3 +162,13 @@ class RobotDemonstrationDataset(Dataset):
             "proprio": torch.from_numpy(proprio).float(),
             "action": torch.from_numpy(action_chunk).float(),
         }
+
+    def get_action_stats(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """Compute dataset-wide mean and std for the 10D action vector."""
+        all_actions = []
+        for i in range(len(self.samples)):
+            all_actions.append(self[i]["action"].numpy())
+        arr = np.concatenate(all_actions, axis=0)  # (total_chunks * H, 10)
+        mean = torch.from_numpy(arr.mean(axis=0)).float()
+        std = torch.from_numpy(arr.std(axis=0)).float()
+        return mean, std

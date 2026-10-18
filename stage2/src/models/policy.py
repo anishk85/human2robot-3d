@@ -13,6 +13,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .diffusion import DDPMScheduler, DiffusionUNet1D
+from .normalizer import LinearNormalizer
 from .pointnet import PointNet2Encoder
 
 
@@ -27,10 +28,12 @@ class DP3Policy(nn.Module):
         prop_dim: int = 64,
         time_dim: int = 128,
         num_train_timesteps: int = 100,
+        normalizer: LinearNormalizer | None = None,
     ):
         super().__init__()
         self.action_dim = action_dim
         self.pred_horizon = pred_horizon
+        self.normalizer = normalizer
 
         # 1. Hierarchical 3D Point Cloud Encoder
         self.cloud_encoder = PointNet2Encoder(in_channel=0, out_dim=cloud_dim)
@@ -80,6 +83,8 @@ class DP3Policy(nn.Module):
             loss: scalar MSE / Smooth L1 loss
         """
         actions = batch["action"]
+        if self.normalizer is not None:
+            actions = self.normalizer.normalize(actions)
         B = actions.shape[0]
         device = actions.device
 
@@ -136,4 +141,6 @@ class DP3Policy(nn.Module):
             shape=shape,
             num_inference_steps=num_inference_steps,
         )
+        if self.normalizer is not None:
+            action_chunk = self.normalizer.denormalize(action_chunk)
         return action_chunk

@@ -91,6 +91,11 @@ def main():
     )
     print(f"Train samples:   {train_size} | Val samples: {val_size}")
 
+    from models.normalizer import LinearNormalizer
+    print("Computing dataset action normalization statistics...")
+    act_mean, act_std = full_dataset.get_action_stats()
+    normalizer = LinearNormalizer(act_mean, act_std).to(device)
+
     # 2. Policy Model
     policy = DP3Policy(
         action_dim=10,
@@ -99,6 +104,7 @@ def main():
         prop_dim=64,
         time_dim=128,
         num_train_timesteps=100,
+        normalizer=normalizer,
     ).to(device)
 
     total_params = sum(p.numel() for p in policy.parameters() if p.requires_grad)
@@ -107,7 +113,7 @@ def main():
     # 3. Optimizer & Scaler
     optimizer = torch.optim.AdamW(policy.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
-    scaler = torch.cuda.amp.GradScaler(enabled=(args.use_amp and device.type == "cuda"))
+    scaler = torch.amp.GradScaler('cuda', enabled=(args.use_amp and device.type == "cuda"))
 
     best_val_loss = float("inf")
 
@@ -121,7 +127,7 @@ def main():
             batch = {k: v.to(device) for k, v in batch.items()}
             optimizer.zero_grad()
 
-            with torch.cuda.amp.autocast(enabled=(args.use_amp and device.type == "cuda")):
+            with torch.amp.autocast('cuda', enabled=(args.use_amp and device.type == "cuda")):
                 loss = policy.compute_loss(batch)
 
             scaler.scale(loss).backward()
@@ -141,7 +147,7 @@ def main():
         with torch.no_grad():
             for batch in val_loader:
                 batch = {k: v.to(device) for k, v in batch.items()}
-                with torch.cuda.amp.autocast(enabled=(args.use_amp and device.type == "cuda")):
+                with torch.amp.autocast('cuda', enabled=(args.use_amp and device.type == "cuda")):
                     loss = policy.compute_loss(batch)
                 val_loss += loss.item() * len(batch["action"])
         val_loss /= val_size
@@ -166,6 +172,8 @@ def main():
                     "model_state": policy.state_dict(),
                     "optimizer_state": optimizer.state_dict(),
                     "val_loss": val_loss,
+                    "normalizer_mean": act_mean.cpu(),
+                    "normalizer_std": act_std.cpu(),
                     "args": vars(args),
                 },
                 ckpt_path,
