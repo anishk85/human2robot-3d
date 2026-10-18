@@ -1,0 +1,11 @@
+# Stage 2 Policy Training Dependencies
+# Compatible with Pinocchio, MuJoCo, and PyTorch
+numpy>=1.24.0,<2.0.0
+scipy>=1.8.0
+pyyaml>=5.4.1
+tqdm>=4.64.0
+matplotlib>=3.5.0
+einops>=0.7.0
+
+# Install PyTorch matching your CUDA version (e.g., CUDA 12.1 / 12.4):
+# pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
