@@ -38,6 +38,7 @@ def parse_args():
     parser.add_argument("--pred-horizon", type=int, default=16, help="Action prediction horizon")
     parser.add_argument("--num-points", type=int, default=1024, help="Points per cloud")
     parser.add_argument("--checkpoint-dir", type=str, default="stage2/checkpoints", help="Model output dir")
+    parser.add_argument("--resume", type=str, default=None, help="Path to checkpoint to resume training from")
     parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--use-amp", action="store_true", default=True, help="Use FP16 Automatic Mixed Precision")
     parser.add_argument("--val-split", type=float, default=0.15, help="Validation fraction")
@@ -115,10 +116,30 @@ def main():
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
     scaler = torch.amp.GradScaler('cuda', enabled=(args.use_amp and device.type == "cuda"))
 
+    start_epoch = 1
     best_val_loss = float("inf")
 
+    if args.resume:
+        resume_path = Path(args.resume)
+        if resume_path.exists():
+            print(f"Resuming training from checkpoint: {resume_path.resolve()}")
+            checkpoint = torch.load(resume_path, map_location=device)
+            policy.load_state_dict(checkpoint["model_state"])
+            if "optimizer_state" in checkpoint and checkpoint["optimizer_state"] is not None:
+                optimizer.load_state_dict(checkpoint["optimizer_state"])
+            start_epoch = checkpoint.get("epoch", 0) + 1
+            best_val_loss = checkpoint.get("val_loss", float("inf"))
+            if "scheduler_state" in checkpoint and checkpoint["scheduler_state"] is not None:
+                scheduler.load_state_dict(checkpoint["scheduler_state"])
+            else:
+                for _ in range(checkpoint.get("epoch", 0)):
+                    scheduler.step()
+            print(f"Successfully resumed at Epoch {start_epoch} (Prior Best Val Loss: {best_val_loss:.4f}, LR: {scheduler.get_last_lr()[0]:.2e})")
+        else:
+            print(f"Warning: Specified resume path {args.resume} does not exist. Starting from scratch.")
+
     # 4. Training Loop
-    for epoch in range(1, args.epochs + 1):
+    for epoch in range(start_epoch, args.epochs + 1):
         t0 = time.time()
         policy.train()
         train_loss = 0.0
@@ -171,6 +192,7 @@ def main():
                     "epoch": epoch,
                     "model_state": policy.state_dict(),
                     "optimizer_state": optimizer.state_dict(),
+                    "scheduler_state": scheduler.state_dict(),
                     "val_loss": val_loss,
                     "normalizer_mean": act_mean.cpu(),
                     "normalizer_std": act_std.cpu(),
@@ -185,7 +207,12 @@ def main():
                 {
                     "epoch": epoch,
                     "model_state": policy.state_dict(),
+                    "optimizer_state": optimizer.state_dict(),
+                    "scheduler_state": scheduler.state_dict(),
                     "val_loss": val_loss,
+                    "normalizer_mean": act_mean.cpu(),
+                    "normalizer_std": act_std.cpu(),
+                    "args": vars(args),
                 },
                 ckpt_dir / "latest_checkpoint.pt",
             )

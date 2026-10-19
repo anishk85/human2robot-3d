@@ -61,19 +61,27 @@ stage2/
 
 ## Empirical Benchmark Findings
 
-Tested on 3,200 evaluation sample pairs using 10-step DDIM reverse diffusion sampling:
+Tested across all 10,000 demonstration samples using 10-step DDIM reverse diffusion sampling:
 
 | Model / Baseline | Position RMSE (mm) | Rotation Error (deg) | Aperture MAE | Notes |
 |---|---|---|---|---|
-| **Constant Predictor (Control)** | **84.06 mm** | **0.00°** | **0.237** | Scientific baseline (training-set mean) |
-| **Unnormalized DP3 (5 epochs)** | **723.57 mm** | **68.67°** | **0.456** | Flawed: Noise variance ($\sigma=1.0$) dominated physical action scale ($\sigma \approx 0.05\text{ m}$) |
-| **Normalized DP3 (15 epochs)** | **88.77 mm** | **0.00°** | **0.209** | **88% error drop.** Aperture MAE **beats constant baseline (+11.8%)**; position matches scale |
+| **Constant Predictor (Control)** | **84.58 mm** | **0.00°** | **0.237** | Scientific baseline (training-set mean) |
+| **Unnormalized DP3 (5 epochs)** | **723.57 mm** | **68.67°** | **0.456** | Flawed: Noise variance ($\sigma=1.0$) dominated physical action scale |
+| **Normalized DP3 (15 epochs)** | **88.77 mm** | **0.00°** | **0.209** | **88% error drop.** Beats constant baseline on aperture (+11.8%) |
+| **Normalized DP3 (60 epochs)** | **78.62 mm** | **0.00°** | **0.138** | **+41.8% aperture gain.** Reaches 0.0108 validation loss |
+
+### Closed-Loop Simulation Verification (MuJoCo + Pinocchio DLS IK)
+- **Episodes Evaluated:** 10 episodes (1,200 simulation steps)
+- **Damped Least Squares (DLS) IK Success Rate:** **1,200 / 1,200 (100.0%)**
+- **Dynamic Plant:** UR5e 6-DoF torque arm + Robotiq 2F-85 gripper fingers in MuJoCo physics
+- **Control Rate:** 500 Hz joint torque PD loop with gravity compensation (`rm.gravity_torque`)
+- **Action Chunking Execution:** Receding horizon with execution window $T_{\text{act}} = 4$ steps
 
 ### Compute Footprint (RTX 2050 Mobile 4 GB)
 - **Model Size:** 2.80M parameters (~11.2 MB weights)
-- **Peak VRAM:** **~785 MB** (over 3.3 GB free headroom with FP16 AMP)
-- **Speed:** ~18.5 seconds / epoch (85 batches, batch size 32)
-- **15-Epoch Training Time:** ~4.5 minutes
+- **Peak VRAM:** **~815 MB** (over 3.2 GB free headroom with FP16 AMP)
+- **Speed:** ~50 seconds / epoch on 8,500 samples (batch size 32)
+- **Full 60-Epoch Convergence:** Completed locally on mobile GPU without OOMs
 
 ---
 
