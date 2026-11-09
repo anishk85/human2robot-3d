@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "mpc_ws") not in sys.path:
     sys.path.insert(0, str(ROOT / "mpc_ws"))
 
-from dataset import six_d_to_rot
+from dataset import six_d_to_rot, rot_to_six_d
 from models.policy import DP3Policy
 
 
@@ -57,13 +57,21 @@ def main():
             ckpt["normalizer_std"].to(device),
         ).to(device)
 
+    cfg = ckpt.get("args", {})
+    pred_horizon = cfg.get("pred_horizon", 16)
+    obs_horizon = cfg.get("obs_horizon", 1)
+    use_residual = cfg.get("use_residual", False)
+    prop_in_dim = 8 if obs_horizon >= 2 else 2
+
     policy = DP3Policy(
         action_dim=10,
-        pred_horizon=ckpt.get("args", {}).get("pred_horizon", 16),
+        pred_horizon=pred_horizon,
         cloud_dim=256,
         prop_dim=64,
+        prop_in_dim=prop_in_dim,
         time_dim=128,
         normalizer=normalizer,
+        use_residual=use_residual,
     ).to(device)
     policy.load_state_dict(ckpt["model_state"])
     policy.eval()
@@ -103,18 +111,41 @@ def main():
         aperture = 0.8  # Start with open gripper aperture
         ep_ik_attempts = 0
         ep_ik_successes = 0
+        prev_xyz = None
+        prev_rot = None
+        prev_aperture = aperture
 
         while step < args.max_steps:
             # Query current end-effector pose
             xyz, rot = p.site_pose("attachment_site")
             grasp_flag = 1.0 if aperture < 0.35 else 0.0
 
+            # Compute velocities for To >= 2
+            if prev_xyz is not None and prop_in_dim >= 8:
+                v_t = rot.T @ (xyz - prev_xyz)
+                omega_t = rot_to_six_d(rot.T @ prev_rot)[:2]
+                d_ap_t = aperture - prev_aperture
+                prop_t = torch.tensor(
+                    [aperture, grasp_flag, v_t[0], v_t[1], v_t[2], omega_t[0], omega_t[1], d_ap_t],
+                    dtype=torch.float32,
+                ).to(device)
+            elif prop_in_dim >= 8:
+                prop_t = torch.tensor(
+                    [aperture, grasp_flag, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                    dtype=torch.float32,
+                ).to(device)
+            else:
+                prop_t = torch.tensor([aperture, grasp_flag], dtype=torch.float32).to(device)
+
+            prev_xyz = xyz.copy()
+            prev_rot = rot.copy()
+            prev_aperture = aperture
+
             # Local observation cloud around TCP
             rng = np.random.default_rng(ep * 1000 + step)
             pts_local = rng.uniform(-0.12, 0.12, (1024, 3)).astype(np.float32)
 
             cloud_t = torch.from_numpy(pts_local).float().to(device)
-            prop_t = torch.tensor([aperture, grasp_flag], dtype=torch.float32).to(device)
 
             # Predict action chunk
             with torch.no_grad():

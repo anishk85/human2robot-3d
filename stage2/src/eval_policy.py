@@ -75,6 +75,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--pred-horizon", type=int, default=None, help="Override prediction horizon")
     parser.add_argument("--obs-horizon", type=int, default=None, help="Override observation horizon")
+    parser.add_argument("--use-residual", action="store_true", default=None, help="Evaluate residual policy")
+    parser.add_argument("--no-residual", dest="use_residual", action="store_false", help="Disable residual policy")
     args = parser.parse_args()
 
     device = torch.device(args.device)
@@ -82,6 +84,7 @@ def main():
     policy = None
     pred_horizon = args.pred_horizon or 8
     obs_horizon = args.obs_horizon or 2
+    use_residual = False
 
     if ckpt_path.exists():
         print(f"Loading checkpoint from {ckpt_path}...")
@@ -91,6 +94,10 @@ def main():
             pred_horizon = cfg.get("pred_horizon", 8)
         if args.obs_horizon is None:
             obs_horizon = cfg.get("obs_horizon", 2)
+        if args.use_residual is None:
+            use_residual = cfg.get("use_residual", False)
+        else:
+            use_residual = args.use_residual
 
         normalizer = None
         if "normalizer_mean" in ckpt and "normalizer_std" in ckpt:
@@ -109,6 +116,7 @@ def main():
             prop_in_dim=prop_in_dim,
             time_dim=128,
             normalizer=normalizer,
+            use_residual=use_residual,
         ).to(device)
         policy.load_state_dict(ckpt["model_state"])
         policy.eval()
@@ -119,13 +127,14 @@ def main():
         data_dir=args.data_dir,
         pred_horizon=pred_horizon,
         obs_horizon=obs_horizon,
+        use_residual=use_residual,
         augment=False,
     )
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False)
 
     print("\n" + "=" * 70)
     print("             POLICY EVALUATION & BASELINE CONTROLS")
-    print(f"Horizon: H={pred_horizon} | Obs Horizon: To={obs_horizon} | Samples: {len(dataset)}")
+    print(f"Horizon: H={pred_horizon} | Obs Horizon: To={obs_horizon} | Use Residual: {use_residual} | Samples: {len(dataset)}")
     print("=" * 70)
 
     # 1. Collect predictions, ground-truth actions, and velocities
@@ -134,7 +143,7 @@ def main():
     all_proprio = []
     print("Running evaluation across dataset...")
     for batch in loader:
-        gt_chunk = batch["action"].numpy()
+        gt_chunk = (batch["raw_action"] if "raw_action" in batch else batch["action"]).numpy()
         all_gt.append(gt_chunk)
         proprio = batch["proprio"]
         all_proprio.append(proprio.numpy())

@@ -51,6 +51,7 @@ class RobotDemonstrationDataset(Dataset):
         data_dir: str | Path,
         pred_horizon: int = 8,
         obs_horizon: int = 2,
+        use_residual: bool = False,
         num_points: int = 1024,
         interaction_radius: float = 0.18,
         augment: bool = False,
@@ -60,6 +61,7 @@ class RobotDemonstrationDataset(Dataset):
         self.data_dir = Path(data_dir)
         self.pred_horizon = pred_horizon
         self.obs_horizon = obs_horizon
+        self.use_residual = use_residual
         self.num_points = num_points
         self.interaction_radius = interaction_radius
         self.augment = augment
@@ -192,10 +194,23 @@ class RobotDemonstrationDataset(Dataset):
         else:
             proprio = np.array([ap_t, g_t], dtype=np.float32)
 
+        # 5. Damped Kinematic Prior & Residual Action Target
+        kin_prior = np.zeros_like(action_chunk)
+        kin_prior[:, 3:9] = np.array([1.0, 0.0, 0.0, 0.0, 1.0, 0.0], dtype=np.float32)
+        if self.obs_horizon >= 2:
+            gamma = 0.88
+            for h in range(self.pred_horizon):
+                decay_sum = sum(gamma ** k for k in range(h + 1))
+                kin_prior[h, :3] = v_t * decay_sum
+
+        target_action = action_chunk - kin_prior if self.use_residual else action_chunk
+
         return {
             "cloud": torch.from_numpy(cloud_pts).float(),
             "proprio": torch.from_numpy(proprio).float(),
-            "action": torch.from_numpy(action_chunk).float(),
+            "action": torch.from_numpy(target_action).float(),
+            "raw_action": torch.from_numpy(action_chunk).float(),
+            "kin_prior": torch.from_numpy(kin_prior).float(),
         }
 
     def get_action_stats(self, per_step: bool = True) -> tuple[torch.Tensor, torch.Tensor]:

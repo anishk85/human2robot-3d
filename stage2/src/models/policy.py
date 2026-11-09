@@ -31,12 +31,14 @@ class DP3Policy(nn.Module):
         num_train_timesteps: int = 100,
         normalizer: LinearNormalizer | None = None,
         loss_weights: tuple[float, float, float] | None = None,
+        use_residual: bool = False,
     ):
         super().__init__()
         self.action_dim = action_dim
         self.pred_horizon = pred_horizon
         self.normalizer = normalizer
         self.loss_weights = loss_weights
+        self.use_residual = use_residual
 
         # 1. Hierarchical 3D Point Cloud Encoder
         self.cloud_encoder = PointNet2Encoder(in_channel=0, out_dim=cloud_dim)
@@ -156,4 +158,18 @@ class DP3Policy(nn.Module):
         )
         if self.normalizer is not None:
             action_chunk = self.normalizer.denormalize(action_chunk)
+
+        if self.use_residual and proprio.shape[-1] >= 5:
+            # Reconstruct kinematic prior chunk on the fly from proprio velocity
+            v_t = proprio[:, 2:5]  # (B, 3)
+            gamma = 0.88
+            kin_prior = torch.zeros_like(action_chunk)
+            kin_prior[:, :, 3:9] = torch.tensor(
+                [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], device=device, dtype=action_chunk.dtype
+            )
+            for h in range(self.pred_horizon):
+                decay_sum = sum(gamma ** k for k in range(h + 1))
+                kin_prior[:, h, :3] = v_t * decay_sum
+            action_chunk = kin_prior + action_chunk
+
         return action_chunk

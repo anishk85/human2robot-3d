@@ -47,6 +47,8 @@ def parse_args():
     parser.add_argument("--w-rot", type=float, default=0.5, help="Loss weight for 6D rotation")
     parser.add_argument("--w-ap", type=float, default=3.0, help="Loss weight for aperture")
     parser.add_argument("--warmup-epochs", type=int, default=5, help="Number of linear warmup epochs")
+    parser.add_argument("--use-residual", action="store_true", default=True, help="Train on residual action targets (A - A_prior)")
+    parser.add_argument("--no-residual", dest="use_residual", action="store_false", help="Train on raw actions")
     return parser.parse_args()
 
 
@@ -72,6 +74,7 @@ def main():
         data_dir=args.data_dir,
         pred_horizon=args.pred_horizon,
         obs_horizon=args.obs_horizon,
+        use_residual=args.use_residual,
         num_points=args.num_points,
         augment=True,
     )
@@ -83,18 +86,21 @@ def main():
         train_ds,
         batch_size=args.batch_size,
         shuffle=True,
-        num_workers=2,
+        num_workers=4,
         pin_memory=(device.type == "cuda"),
+        persistent_workers=True,
         drop_last=True,
     )
     val_loader = DataLoader(
         val_ds,
         batch_size=args.batch_size,
         shuffle=False,
-        num_workers=1,
+        num_workers=2,
         pin_memory=(device.type == "cuda"),
+        persistent_workers=True,
     )
     print(f"Train samples:   {train_size} | Val samples: {val_size} (Strict Episode Split)")
+    print(f"Use Residual:    {args.use_residual}")
 
     from models.normalizer import LinearNormalizer
     print("Computing dataset per-step action normalization statistics...")
@@ -114,6 +120,7 @@ def main():
         num_train_timesteps=100,
         normalizer=normalizer,
         loss_weights=loss_weights,
+        use_residual=args.use_residual,
     ).to(device)
 
     total_params = sum(p.numel() for p in policy.parameters() if p.requires_grad)
