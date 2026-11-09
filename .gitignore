@@ -41,6 +41,7 @@ Videos/
 data/
 stage1/data/
 stage2/data/
+stage1_hand_pose_dataset*/
 
 # Video & Large Media Formats
 *.mp4

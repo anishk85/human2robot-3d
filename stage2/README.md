@@ -114,3 +114,13 @@ Run closed-loop receding horizon control in the MuJoCo simulation environment:
 ```bash
 python3 stage2/src/sim_rollout.py --checkpoint stage2/checkpoints/best_checkpoint.pt
 ```
+
+### 5. Training on Extracted Real Hand Pose Datasets (Stage 1)
+Convert extracted monocular hand pose datasets (with metric MANO joints, reprojection filters, and scale-free closure) into canonical TCP episodes and train DP3:
+```bash
+# Convert dataset into episodic demonstration format
+python3 stage2/src/build_hand_episodes.py --dataset-dir stage1_hand_pose_dataset_20261026 --out-dir stage2/data/hand_pose
+
+# Train policy over hand pose demonstrations
+python3 stage2/src/train.py --data-dir stage2/data/hand_pose --checkpoint-dir stage2/checkpoints/hand_pose --batch-size 32 --epochs 30
+```

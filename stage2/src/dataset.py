@@ -66,6 +66,22 @@ class RobotDemonstrationDataset(Dataset):
         # Discover all .npz episode files
         self.episode_files = sorted(list(self.data_dir.glob("*.npz")))
         if not self.episode_files:
+            # Check for episodes subdirectory or symlink
+            if (self.data_dir / "episodes").exists():
+                self.episode_files = sorted(list((self.data_dir / "episodes").glob("*.npz")))
+            elif (self.data_dir / "dataset_pose" / "clips").exists() or (self.data_dir / "clips").exists():
+                # Discovered raw hand pose dataset: build episodes into episodes/ if needed
+                ep_dir = self.data_dir / "episodes"
+                if not ep_dir.exists() or not list(ep_dir.glob("*.npz")):
+                    print(f"Discovered raw hand pose dataset in {self.data_dir}. Processing into episodes...")
+                    try:
+                        from build_hand_episodes import process_dataset
+                    except ImportError:
+                        from .build_hand_episodes import process_dataset
+                    process_dataset(self.data_dir, ep_dir, min_run_frames=pred_horizon + 1, num_points=num_points)
+                self.episode_files = sorted(list(ep_dir.glob("*.npz")))
+
+        if not self.episode_files:
             raise FileNotFoundError(f"No .npz episode files found in {self.data_dir}")
 
         # Index valid (episode_idx, frame_idx) pairs where a full action chunk exists
