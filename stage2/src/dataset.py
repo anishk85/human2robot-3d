@@ -49,7 +49,8 @@ class RobotDemonstrationDataset(Dataset):
     def __init__(
         self,
         data_dir: str | Path,
-        pred_horizon: int = 16,
+        pred_horizon: int = 8,
+        obs_horizon: int = 2,
         num_points: int = 1024,
         interaction_radius: float = 0.18,
         augment: bool = False,
@@ -58,6 +59,7 @@ class RobotDemonstrationDataset(Dataset):
         super().__init__()
         self.data_dir = Path(data_dir)
         self.pred_horizon = pred_horizon
+        self.obs_horizon = obs_horizon
         self.num_points = num_points
         self.interaction_radius = interaction_radius
         self.augment = augment
@@ -171,7 +173,24 @@ class RobotDemonstrationDataset(Dataset):
             actions.append(action_vec)
 
         action_chunk = np.stack(actions, axis=0)  # (H, 10)
-        proprio = np.array([ap_t, g_t], dtype=np.float32)
+
+        # 4. Proprioception & Kinematic Velocity Conditioning (obs_horizon >= 2)
+        if self.obs_horizon >= 2:
+            if t > 0:
+                p_prev = ep["pos"][t - 1].astype(np.float64)
+                R_prev = ep["rot"][t - 1].astype(np.float64)
+                ap_prev = ep["ap"][t - 1]
+                v_t = (R_t.T @ (p_t - p_prev)).astype(np.float32)
+                dR_prev = R_t.T @ R_prev
+                omega_t = rot_to_six_d(dR_prev)[:2].astype(np.float32)
+                d_ap_t = np.array([ap_t - ap_prev], dtype=np.float32)
+            else:
+                v_t = np.zeros(3, dtype=np.float32)
+                omega_t = np.zeros(2, dtype=np.float32)
+                d_ap_t = np.zeros(1, dtype=np.float32)
+            proprio = np.concatenate([[ap_t, g_t], v_t, omega_t, d_ap_t]).astype(np.float32)
+        else:
+            proprio = np.array([ap_t, g_t], dtype=np.float32)
 
         return {
             "cloud": torch.from_numpy(cloud_pts).float(),
@@ -179,12 +198,39 @@ class RobotDemonstrationDataset(Dataset):
             "action": torch.from_numpy(action_chunk).float(),
         }
 
-    def get_action_stats(self) -> tuple[torch.Tensor, torch.Tensor]:
-        """Compute dataset-wide mean and std for the 10D action vector."""
+    def get_action_stats(self, per_step: bool = True) -> tuple[torch.Tensor, torch.Tensor]:
+        """Compute dataset-wide mean and std for the 10D action vector.
+        
+        Args:
+            per_step: If True, computes per-horizon-step stats shape (H, 10).
+                      If False, computes aggregate stats shape (10,).
+        """
         all_actions = []
         for i in range(len(self.samples)):
             all_actions.append(self[i]["action"].numpy())
-        arr = np.concatenate(all_actions, axis=0)  # (total_chunks * H, 10)
-        mean = torch.from_numpy(arr.mean(axis=0)).float()
-        std = torch.from_numpy(arr.std(axis=0)).float()
+        if per_step:
+            arr = np.stack(all_actions, axis=0)  # (total_chunks, H, 10)
+            mean = torch.from_numpy(arr.mean(axis=0)).float()  # (H, 10)
+            std = torch.from_numpy(arr.std(axis=0)).float()    # (H, 10)
+        else:
+            arr = np.concatenate(all_actions, axis=0)  # (total_chunks * H, 10)
+            mean = torch.from_numpy(arr.mean(axis=0)).float()  # (10,)
+            std = torch.from_numpy(arr.std(axis=0)).float()    # (10,)
         return mean, std
+
+    def split_by_episode(self, val_split: float = 0.15, seed: int = 42):
+        """Partition dataset into training and validation Subsets at whole-episode boundaries.
+        Prevents frame overlap and intra-demonstration data leakage.
+        """
+        rng = np.random.default_rng(seed)
+        n_episodes = len(self.episodes)
+        n_val = max(int(n_episodes * val_split), 1)
+        shuffled_eps = rng.permutation(n_episodes)
+        val_ep_indices = set(shuffled_eps[:n_val].tolist())
+        train_ep_indices = set(shuffled_eps[n_val:].tolist())
+
+        train_sample_idx = [i for i, (ep_idx, _) in enumerate(self.samples) if ep_idx in train_ep_indices]
+        val_sample_idx = [i for i, (ep_idx, _) in enumerate(self.samples) if ep_idx in val_ep_indices]
+
+        from torch.utils.data import Subset
+        return Subset(self, train_sample_idx), Subset(self, val_sample_idx)

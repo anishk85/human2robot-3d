@@ -80,6 +80,8 @@ def query_ball_point(radius: float, nsample: int, xyz: torch.Tensor, new_xyz: to
     group_idx[sqrdists > radius ** 2] = N
     group_idx = group_idx.sort(dim=-1)[0][:, :, :nsample]
     first_val = group_idx[:, :, 0].view(B, S, 1).repeat(1, 1, nsample)
+    # If all points in the neighborhood were outside radius, first_val is N; clamp to 0 to avoid CUDA index assert
+    first_val = torch.where(first_val == N, torch.zeros_like(first_val), first_val)
     mask = group_idx == N
     group_idx[mask] = first_val[mask]
     return group_idx

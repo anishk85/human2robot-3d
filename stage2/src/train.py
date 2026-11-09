@@ -32,16 +32,21 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Train DP3 Robot Policy")
     parser.add_argument("--data-dir", type=str, default="stage2/data/synth", help="Path to .npz episodes")
     parser.add_argument("--epochs", type=int, default=50, help="Training epochs")
-    parser.add_argument("--batch-size", type=int, default=16, help="Batch size (16 for RTX 2050 4GB, 64 for remote)")
+    parser.add_argument("--batch-size", type=int, default=32, help="Batch size (32 for RTX 2050 4GB, 64 for remote)")
     parser.add_argument("--lr", type=float, default=1e-4, help="Learning rate")
     parser.add_argument("--weight-decay", type=float, default=1e-4, help="Weight decay")
-    parser.add_argument("--pred-horizon", type=int, default=16, help="Action prediction horizon")
+    parser.add_argument("--pred-horizon", type=int, default=8, help="Action prediction horizon")
+    parser.add_argument("--obs-horizon", type=int, default=2, help="Observation horizon (2 for velocity conditioning)")
     parser.add_argument("--num-points", type=int, default=1024, help="Points per cloud")
     parser.add_argument("--checkpoint-dir", type=str, default="stage2/checkpoints", help="Model output dir")
     parser.add_argument("--resume", type=str, default=None, help="Path to checkpoint to resume training from")
     parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--use-amp", action="store_true", default=True, help="Use FP16 Automatic Mixed Precision")
     parser.add_argument("--val-split", type=float, default=0.15, help="Validation fraction")
+    parser.add_argument("--w-pos", type=float, default=2.0, help="Loss weight for 3D translation")
+    parser.add_argument("--w-rot", type=float, default=0.5, help="Loss weight for 6D rotation")
+    parser.add_argument("--w-ap", type=float, default=3.0, help="Loss weight for aperture")
+    parser.add_argument("--warmup-epochs", type=int, default=5, help="Number of linear warmup epochs")
     return parser.parse_args()
 
 
@@ -62,18 +67,17 @@ def main():
     print(f"Batch Size:      {args.batch_size} | Epochs: {args.epochs} | Horizon: {args.pred_horizon}")
     print("-" * 70)
 
-    # 1. Dataset & DataLoader
+    # 1. Dataset & DataLoader (Strict Episode-Level Split)
     full_dataset = RobotDemonstrationDataset(
         data_dir=args.data_dir,
         pred_horizon=args.pred_horizon,
+        obs_horizon=args.obs_horizon,
         num_points=args.num_points,
         augment=True,
     )
-    val_size = max(int(len(full_dataset) * args.val_split), 1)
-    train_size = len(full_dataset) - val_size
-    train_ds, val_ds = random_split(
-        full_dataset, [train_size, val_size], generator=torch.Generator().manual_seed(42)
-    )
+    train_ds, val_ds = full_dataset.split_by_episode(val_split=args.val_split, seed=42)
+    train_size = len(train_ds)
+    val_size = len(val_ds)
 
     train_loader = DataLoader(
         train_ds,
@@ -90,30 +94,42 @@ def main():
         num_workers=1,
         pin_memory=(device.type == "cuda"),
     )
-    print(f"Train samples:   {train_size} | Val samples: {val_size}")
+    print(f"Train samples:   {train_size} | Val samples: {val_size} (Strict Episode Split)")
 
     from models.normalizer import LinearNormalizer
-    print("Computing dataset action normalization statistics...")
-    act_mean, act_std = full_dataset.get_action_stats()
+    print("Computing dataset per-step action normalization statistics...")
+    act_mean, act_std = full_dataset.get_action_stats(per_step=True)
     normalizer = LinearNormalizer(act_mean, act_std).to(device)
 
     # 2. Policy Model
+    prop_in_dim = 8 if args.obs_horizon >= 2 else 2
+    loss_weights = (args.w_pos, args.w_rot, args.w_ap)
     policy = DP3Policy(
         action_dim=10,
         pred_horizon=args.pred_horizon,
         cloud_dim=256,
         prop_dim=64,
+        prop_in_dim=prop_in_dim,
         time_dim=128,
         num_train_timesteps=100,
         normalizer=normalizer,
+        loss_weights=loss_weights,
     ).to(device)
 
     total_params = sum(p.numel() for p in policy.parameters() if p.requires_grad)
-    print(f"Model parameters: {total_params / 1e6:.2f}M")
+    print(f"Model parameters: {total_params / 1e6:.2f}M | Proprio In Dim: {prop_in_dim} | Loss Weights: {loss_weights}")
 
     # 3. Optimizer & Scaler
     optimizer = torch.optim.AdamW(policy.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
+
+    # Warmup + Cosine Annealing learning rate schedule
+    def get_lr_lambda(epoch_idx):
+        if epoch_idx < args.warmup_epochs:
+            return float(epoch_idx + 1) / float(max(1, args.warmup_epochs))
+        progress = float(epoch_idx - args.warmup_epochs) / float(max(1, args.epochs - args.warmup_epochs))
+        return max(0.01, 0.5 * (1.0 + np.cos(np.pi * progress)))
+
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=get_lr_lambda)
     scaler = torch.amp.GradScaler('cuda', enabled=(args.use_amp and device.type == "cuda"))
 
     start_epoch = 1
@@ -129,11 +145,8 @@ def main():
                 optimizer.load_state_dict(checkpoint["optimizer_state"])
             start_epoch = checkpoint.get("epoch", 0) + 1
             best_val_loss = checkpoint.get("val_loss", float("inf"))
-            if "scheduler_state" in checkpoint and checkpoint["scheduler_state"] is not None:
-                scheduler.load_state_dict(checkpoint["scheduler_state"])
-            else:
-                for _ in range(checkpoint.get("epoch", 0)):
-                    scheduler.step()
+            for _ in range(start_epoch - 1):
+                scheduler.step()
             print(f"Successfully resumed at Epoch {start_epoch} (Prior Best Val Loss: {best_val_loss:.4f}, LR: {scheduler.get_last_lr()[0]:.2e})")
         else:
             print(f"Warning: Specified resume path {args.resume} does not exist. Starting from scratch.")

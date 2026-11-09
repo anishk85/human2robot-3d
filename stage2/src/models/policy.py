@@ -23,24 +23,27 @@ class DP3Policy(nn.Module):
     def __init__(
         self,
         action_dim: int = 10,
-        pred_horizon: int = 16,
+        pred_horizon: int = 8,
         cloud_dim: int = 256,
         prop_dim: int = 64,
+        prop_in_dim: int = 8,
         time_dim: int = 128,
         num_train_timesteps: int = 100,
         normalizer: LinearNormalizer | None = None,
+        loss_weights: tuple[float, float, float] | None = None,
     ):
         super().__init__()
         self.action_dim = action_dim
         self.pred_horizon = pred_horizon
         self.normalizer = normalizer
+        self.loss_weights = loss_weights
 
         # 1. Hierarchical 3D Point Cloud Encoder
         self.cloud_encoder = PointNet2Encoder(in_channel=0, out_dim=cloud_dim)
 
-        # 2. Proprioception Encoder (scalar aperture + binary grasp flag)
+        # 2. Proprioception Encoder (aperture, grasp, velocity conditioning)
         self.proprio_encoder = nn.Sequential(
-            nn.Linear(2, prop_dim),
+            nn.Linear(prop_in_dim, prop_dim),
             nn.Mish(),
             nn.Linear(prop_dim, prop_dim),
         )
@@ -105,6 +108,16 @@ class DP3Policy(nn.Module):
         pred_noise = self.diffusion_model(noisy_actions, timesteps, cond)
 
         # Smooth L1 loss provides cleaner convergence than pure MSE
+        if self.loss_weights is not None:
+            w_pos, w_rot, w_ap = self.loss_weights
+            weights = torch.tensor(
+                [w_pos, w_pos, w_pos, w_rot, w_rot, w_rot, w_rot, w_rot, w_rot, w_ap],
+                device=device,
+                dtype=actions.dtype,
+            ).view(1, 1, 10)
+            per_elem_loss = F.smooth_l1_loss(pred_noise, noise, reduction="none")
+            return (per_elem_loss * weights).mean()
+
         return F.smooth_l1_loss(pred_noise, noise)
 
     @torch.no_grad()

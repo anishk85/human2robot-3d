@@ -73,69 +73,98 @@ def main():
     parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--ddim-steps", type=int, default=10, help="DDIM sampling steps")
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--pred-horizon", type=int, default=None, help="Override prediction horizon")
+    parser.add_argument("--obs-horizon", type=int, default=None, help="Override observation horizon")
     args = parser.parse_args()
 
     device = torch.device(args.device)
-    dataset = RobotDemonstrationDataset(data_dir=args.data_dir, augment=False)
-    loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False)
-
     ckpt_path = Path(args.checkpoint)
-    if not ckpt_path.exists():
-        print(f"Error: Checkpoint {ckpt_path} not found.")
-        return
+    policy = None
+    pred_horizon = args.pred_horizon or 8
+    obs_horizon = args.obs_horizon or 2
 
-    # Load model checkpoint
-    print(f"Loading checkpoint from {ckpt_path}...")
-    ckpt = torch.load(ckpt_path, map_location=device)
-    cfg = ckpt.get("args", {})
-    normalizer = None
-    if "normalizer_mean" in ckpt and "normalizer_std" in ckpt:
-        from models.normalizer import LinearNormalizer
-        normalizer = LinearNormalizer(
-            ckpt["normalizer_mean"].to(device),
-            ckpt["normalizer_std"].to(device),
+    if ckpt_path.exists():
+        print(f"Loading checkpoint from {ckpt_path}...")
+        ckpt = torch.load(ckpt_path, map_location=device)
+        cfg = ckpt.get("args", {})
+        if args.pred_horizon is None:
+            pred_horizon = cfg.get("pred_horizon", 8)
+        if args.obs_horizon is None:
+            obs_horizon = cfg.get("obs_horizon", 2)
+
+        normalizer = None
+        if "normalizer_mean" in ckpt and "normalizer_std" in ckpt:
+            from models.normalizer import LinearNormalizer
+            normalizer = LinearNormalizer(
+                ckpt["normalizer_mean"].to(device),
+                ckpt["normalizer_std"].to(device),
+            ).to(device)
+
+        prop_in_dim = 8 if obs_horizon >= 2 else 2
+        policy = DP3Policy(
+            action_dim=10,
+            pred_horizon=pred_horizon,
+            cloud_dim=256,
+            prop_dim=64,
+            prop_in_dim=prop_in_dim,
+            time_dim=128,
+            normalizer=normalizer,
         ).to(device)
+        policy.load_state_dict(ckpt["model_state"])
+        policy.eval()
+    else:
+        print(f"Notice: Checkpoint {ckpt_path} not found. Running baseline evaluations only.")
 
-    policy = DP3Policy(
-        action_dim=10,
-        pred_horizon=cfg.get("pred_horizon", 16),
-        cloud_dim=256,
-        prop_dim=64,
-        time_dim=128,
-        normalizer=normalizer,
-    ).to(device)
-    policy.load_state_dict(ckpt["model_state"])
-    policy.eval()
+    dataset = RobotDemonstrationDataset(
+        data_dir=args.data_dir,
+        pred_horizon=pred_horizon,
+        obs_horizon=obs_horizon,
+        augment=False,
+    )
+    loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False)
 
     print("\n" + "=" * 70)
     print("             POLICY EVALUATION & BASELINE CONTROLS")
+    print(f"Horizon: H={pred_horizon} | Obs Horizon: To={obs_horizon} | Samples: {len(dataset)}")
     print("=" * 70)
 
-    # 1. Compute Constant Predictor Control
+    # 1. Collect predictions, ground-truth actions, and velocities
     all_gt = []
     all_pred = []
-    print("Running DDIM inference across dataset...")
+    all_proprio = []
+    print("Running evaluation across dataset...")
     for batch in loader:
         gt_chunk = batch["action"].numpy()
         all_gt.append(gt_chunk)
+        proprio = batch["proprio"]
+        all_proprio.append(proprio.numpy())
 
-        cloud = batch["cloud"].to(device)
-        proprio = batch["proprio"].to(device)
-        with torch.no_grad():
-            pred_chunk = policy.predict_action(cloud, proprio, num_inference_steps=args.ddim_steps)
-        all_pred.append(pred_chunk.cpu().numpy())
+        if policy is not None:
+            cloud = batch["cloud"].to(device)
+            prop = proprio.to(device)
+            with torch.no_grad():
+                pred_chunk = policy.predict_action(cloud, prop, num_inference_steps=args.ddim_steps)
+            all_pred.append(pred_chunk.cpu().numpy())
 
     gt_actions = np.concatenate(all_gt, axis=0)  # (N, H, 10)
-    pred_actions = np.concatenate(all_pred, axis=0)
+    proprios = np.concatenate(all_proprio, axis=0)  # (N, prop_dim)
 
-    # Constant predictor baseline: training-set mean
+    # 2. Constant Predictor Control: training-set mean
     mean_action = gt_actions.mean(axis=0, keepdims=True)  # (1, H, 10)
     const_pred = np.repeat(mean_action, len(gt_actions), axis=0)
 
-    res_const = evaluate_predictions(const_pred, gt_actions)
-    res_policy = evaluate_predictions(pred_actions, gt_actions)
+    # 3. Damped Kinematic Prior Baseline (v_t extrapolated with gamma=0.88)
+    kin_pred = np.repeat(mean_action, len(gt_actions), axis=0)
+    if obs_horizon >= 2 and proprios.shape[1] >= 5:
+        v_t = proprios[:, 2:5]  # (N, 3) linear velocity in TCP frame
+        gamma = 0.88
+        for h in range(pred_horizon):
+            # Cumulative displacement: sum_{k=1}^{h+1} v_t * gamma^{k-1}
+            decay_sum = sum(gamma ** k for k in range(h + 1))
+            kin_pred[:, h, :3] = v_t * decay_sum
 
-    pos_gain = (res_const["pos_rmse_mm"] - res_policy["pos_rmse_mm"]) / res_const["pos_rmse_mm"] * 100.0
+    res_const = evaluate_predictions(const_pred, gt_actions)
+    res_kin = evaluate_predictions(kin_pred, gt_actions)
 
     print("\n--- RESULTS SUMMARY ---")
     print(f"{'Method / Baseline':<32} {'Pos RMSE (mm)':<16} {'Rot Error (deg)':<18} {'Ap MAE':<10}")
@@ -146,18 +175,31 @@ def main():
         f"{res_const['rot_deg']:<18.2f} "
         f"{res_const['ap_mae']:<10.3f}"
     )
+    kin_gain = (res_const["pos_rmse_mm"] - res_kin["pos_rmse_mm"]) / res_const["pos_rmse_mm"] * 100.0
     print(
-        f"{'DP3 Policy (PointNet++ Local)':<32} "
-        f"{res_policy['pos_rmse_mm']:<16.2f} "
-        f"{res_policy['rot_deg']:<18.2f} "
-        f"{res_policy['ap_mae']:<10.3f}"
+        f"{'Damped Kinematic Prior':<32} "
+        f"{res_kin['pos_rmse_mm']:<16.2f} "
+        f"{res_kin['rot_deg']:<18.2f} "
+        f"{res_kin['ap_mae']:<10.3f}"
     )
-    print("-" * 76)
-    print(f"Policy Improvement vs Constant Baseline: {pos_gain:+.1f}%\n")
-    if pos_gain >= 50.0:
-        print(">> PASSED GATE: Policy clearly learned spatial geometry and beats constant predictor.")
-    else:
-        print(">> WARNING: Policy does not yet beat constant baseline by >= 50%. Review data or epochs.")
+    print(f"Kinematic Prior Gain vs Constant Baseline: {kin_gain:+.1f}%")
+
+    if policy is not None and all_pred:
+        pred_actions = np.concatenate(all_pred, axis=0)
+        res_policy = evaluate_predictions(pred_actions, gt_actions)
+        pos_gain = (res_const["pos_rmse_mm"] - res_policy["pos_rmse_mm"]) / res_const["pos_rmse_mm"] * 100.0
+        print("-" * 76)
+        print(
+            f"{'DP3 Policy (PointNet++ Local)':<32} "
+            f"{res_policy['pos_rmse_mm']:<16.2f} "
+            f"{res_policy['rot_deg']:<18.2f} "
+            f"{res_policy['ap_mae']:<10.3f}"
+        )
+        print(f"Policy Improvement vs Constant Baseline: {pos_gain:+.1f}%\n")
+        if pos_gain >= 50.0:
+            print(">> PASSED GATE: Policy clearly learned spatial geometry and beats constant predictor by >= 50%.")
+        else:
+            print(">> STATUS: Policy evaluated. Follow Phase 2 residual policy to reach >= 50% target.")
 
 
 if __name__ == "__main__":
