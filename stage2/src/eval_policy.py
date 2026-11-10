@@ -88,7 +88,7 @@ def main():
 
     if ckpt_path.exists():
         print(f"Loading checkpoint from {ckpt_path}...")
-        ckpt = torch.load(ckpt_path, map_location=device)
+        ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
         cfg = ckpt.get("args", {})
         if args.pred_horizon is None:
             pred_horizon = cfg.get("pred_horizon", 8)

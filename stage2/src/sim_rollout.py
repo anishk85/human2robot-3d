@@ -48,7 +48,7 @@ def main():
     print("=" * 70)
 
     # 1. Load Policy
-    ckpt = torch.load(ckpt_path, map_location=device)
+    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
     normalizer = None
     if "normalizer_mean" in ckpt and "normalizer_std" in ckpt:
         from models.normalizer import LinearNormalizer

@@ -146,7 +146,7 @@ def main():
         resume_path = Path(args.resume)
         if resume_path.exists():
             print(f"Resuming training from checkpoint: {resume_path.resolve()}")
-            checkpoint = torch.load(resume_path, map_location=device)
+            checkpoint = torch.load(resume_path, map_location=device, weights_only=False)
             policy.load_state_dict(checkpoint["model_state"])
             if "optimizer_state" in checkpoint and checkpoint["optimizer_state"] is not None:
                 optimizer.load_state_dict(checkpoint["optimizer_state"])
