@@ -1,0 +1,189 @@
+{
+  "ACT": {
+    "shape_pass": true,
+    "numerical_pass": true,
+    "responsiveness_pass": true,
+    "so3_pass": true,
+    "performance": {
+      "mean_latency_ms": 44.38743680318196,
+      "p50_latency_ms": 44.51430320739746,
+      "p95_latency_ms": 47.0043830871582,
+      "p99_latency_ms": 48.01830390930176,
+      "fps": 180.23117747196682,
+      "vram_alloc_mb": 104.83935546875,
+      "vram_res_mb": 822.0
+    },
+    "sensitivity_details": {
+      "diff_cloud": 0.00031662953551858664,
+      "diff_prop": 0.13043053448200226,
+      "diff_vel": 2.8373184204101562,
+      "residual_delta": 0.533216118812561,
+      "min_pairwise_diversity": 4.956680774688721
+    },
+    "numerical_details": {
+      "standard_normal": {
+        "status": "PASSED",
+        "norm": 18.710487365722656
+      },
+      "all_zeros": {
+        "status": "PASSED",
+        "norm": 5.613580703735352
+      },
+      "large_magnitude_1e3": {
+        "status": "PASSED",
+        "norm": 25779.361328125
+      },
+      "tiny_magnitude_1e-4": {
+        "status": "PASSED",
+        "norm": 5.6135759353637695
+      },
+      "degenerate_collapsed_cloud": {
+        "status": "PASSED",
+        "norm": 24.09457015991211
+      },
+      "single_line_cloud": {
+        "status": "PASSED",
+        "norm": 24.06905174255371
+      }
+    }
+  },
+  "CFM": {
+    "shape_pass": true,
+    "numerical_pass": true,
+    "responsiveness_pass": true,
+    "so3_pass": true,
+    "performance": {
+      "mean_latency_ms": 47.95171127319336,
+      "p50_latency_ms": 48.25185585021973,
+      "p95_latency_ms": 51.129153633117674,
+      "p99_latency_ms": 51.55711540222168,
+      "fps": 166.834504704575,
+      "vram_alloc_mb": 104.83935546875,
+      "vram_res_mb": 822.0
+    },
+    "sensitivity_details": {
+      "diff_cloud": 0.4031953811645508,
+      "diff_prop": 0.5012385845184326,
+      "diff_vel": 2.858861207962036,
+      "residual_delta": 0.4059131145477295,
+      "min_pairwise_diversity": 6.027398586273193
+    },
+    "numerical_details": {
+      "standard_normal": {
+        "status": "PASSED",
+        "norm": 26.392858505249023
+      },
+      "all_zeros": {
+        "status": "PASSED",
+        "norm": 5.65804386138916
+      },
+      "large_magnitude_1e3": {
+        "status": "PASSED",
+        "norm": 20909.859375
+      },
+      "tiny_magnitude_1e-4": {
+        "status": "PASSED",
+        "norm": 5.623427391052246
+      },
+      "degenerate_collapsed_cloud": {
+        "status": "PASSED",
+        "norm": 18.34857940673828
+      },
+      "single_line_cloud": {
+        "status": "PASSED",
+        "norm": 21.45025062561035
+      }
+    }
+  },
+  "MLP": {
+    "shape_pass": true,
+    "numerical_pass": true,
+    "responsiveness_pass": true,
+    "so3_pass": true,
+    "performance": {
+      "mean_latency_ms": 41.682991154988606,
+      "p50_latency_ms": 40.47859191894531,
+      "p95_latency_ms": 47.72921447753906,
+      "p99_latency_ms": 50.01466449737549,
+      "fps": 191.92480621781297,
+      "vram_alloc_mb": 104.83984375,
+      "vram_res_mb": 822.0
+    },
+    "sensitivity_details": {
+      "diff_cloud": 0.015866251662373543,
+      "diff_prop": 0.09082691371440887,
+      "diff_vel": 2.8351709842681885,
+      "residual_delta": 0.1998036503791809,
+      "min_pairwise_diversity": 4.932560443878174
+    },
+    "numerical_details": {
+      "standard_normal": {
+        "status": "PASSED",
+        "norm": 18.701440811157227
+      },
+      "all_zeros": {
+        "status": "PASSED",
+        "norm": 5.58239221572876
+      },
+      "large_magnitude_1e3": {
+        "status": "PASSED",
+        "norm": 25819.15625
+      },
+      "tiny_magnitude_1e-4": {
+        "status": "PASSED",
+        "norm": 5.582247734069824
+      },
+      "degenerate_collapsed_cloud": {
+        "status": "PASSED",
+        "norm": 24.103708267211914
+      },
+      "single_line_cloud": {
+        "status": "PASSED",
+        "norm": 24.10637664794922
+      }
+    }
+  },
+  "DP3": {
+    "performance": {
+      "mean_latency_ms": 63.40760091145833,
+      "p50_latency_ms": 60.60934257507324,
+      "p95_latency_ms": 82.30103454589843,
+      "p99_latency_ms": 84.42887390136718,
+      "fps": 126.16783926537626,
+      "vram_alloc_mb": 104.8427734375,
+      "vram_res_mb": 822.0
+    }
+  },
+  "replicated_val_metrics": {
+    "Constant Predictor (H=8)": {
+      "pos_rmse_mm": 21.296464920043945,
+      "rot_deg": 8.070881918550684,
+      "ap_mae": 0.057442452758550644
+    },
+    "Damped Kinematic Prior (H=8)": {
+      "pos_rmse_mm": 16.432710647583008,
+      "rot_deg": 8.070881918550684,
+      "ap_mae": 0.057442452758550644
+    },
+    "Direct Residual MLP": {
+      "pos_rmse_mm": 16.313800811767578,
+      "rot_deg": 8.038173662191637,
+      "ap_mae": 0.058765675872564316
+    },
+    "Action Chunking with Transformers (ACT)": {
+      "pos_rmse_mm": 16.350034713745117,
+      "rot_deg": 8.114015823930693,
+      "ap_mae": 0.05768629163503647
+    },
+    "Conditional Flow Matching (CFM)": {
+      "pos_rmse_mm": 18.32405662536621,
+      "rot_deg": 9.81172499275425,
+      "ap_mae": 0.06663386523723602
+    },
+    "Residual DP3 Policy": {
+      "pos_rmse_mm": 19.162708282470703,
+      "rot_deg": 10.26849666981993,
+      "ap_mae": 0.07697591185569763
+    }
+  }
+}

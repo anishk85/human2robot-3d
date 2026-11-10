@@ -1,0 +1,137 @@
+{
+  "verified_results": {
+    "Constant Predictor (H=16)": {
+      "mean_euclidean_mm": 37.767269134521484,
+      "true_euclidean_rmse_mm": 52.12641906738281,
+      "coord_rmse_mm": 30.09520149230957,
+      "rot_deg": 11.217820650571644,
+      "ap_mae": 0.08300843089818954
+    },
+    "Constant Predictor (H=8)": {
+      "mean_euclidean_mm": 21.296464920043945,
+      "true_euclidean_rmse_mm": 29.778514862060547,
+      "coord_rmse_mm": 17.19263458251953,
+      "rot_deg": 8.070881918550684,
+      "ap_mae": 0.057442452758550644
+    },
+    "Damped Kinematic Prior (H=8)": {
+      "mean_euclidean_mm": 16.432710647583008,
+      "true_euclidean_rmse_mm": 23.06194305419922,
+      "coord_rmse_mm": 13.314818382263184,
+      "rot_deg": 8.070881918550684,
+      "ap_mae": 0.057442452758550644
+    },
+    "Damped Kinematic Prior (H=8, Identity Rot)": {
+      "mean_euclidean_mm": 16.432710647583008,
+      "true_euclidean_rmse_mm": 23.06194305419922,
+      "coord_rmse_mm": 13.314818382263184,
+      "rot_deg": 8.076693963414803,
+      "ap_mae": 0.05730842798948288
+    },
+    "Direct Residual MLP": {
+      "mean_euclidean_mm": 16.338666915893555,
+      "true_euclidean_rmse_mm": 22.842111587524414,
+      "coord_rmse_mm": 13.187898635864258,
+      "rot_deg": 8.042531498875872,
+      "ap_mae": 0.05972173064947128
+    },
+    "Action Chunking with Transformers (ACT)": {
+      "mean_euclidean_mm": 16.324459075927734,
+      "true_euclidean_rmse_mm": 22.856462478637695,
+      "coord_rmse_mm": 13.196185111999512,
+      "rot_deg": 8.111518766633933,
+      "ap_mae": 0.05742300674319267
+    },
+    "Conditional Flow Matching (CFM)": {
+      "mean_euclidean_mm": 18.051956176757812,
+      "true_euclidean_rmse_mm": 24.6888427734375,
+      "coord_rmse_mm": 14.254112243652344,
+      "rot_deg": 9.852660917238584,
+      "ap_mae": 0.06479991972446442
+    },
+    "Residual DP3 Policy": {
+      "mean_euclidean_mm": 19.215112686157227,
+      "true_euclidean_rmse_mm": 25.68974494934082,
+      "coord_rmse_mm": 14.831981658935547,
+      "rot_deg": 10.287497681273564,
+      "ap_mae": 0.07355115562677383
+    }
+  },
+  "ablation_results": {
+    "MLP (Zero Cloud)": {
+      "mean_euclidean_mm": 16.43000030517578,
+      "true_euclidean_rmse_mm": 23.04461097717285,
+      "coord_rmse_mm": 13.304811477661133,
+      "rot_deg": 8.079916610026997,
+      "ap_mae": 0.06028461828827858
+    },
+    "MLP (Gaussian Noise Cloud)": {
+      "mean_euclidean_mm": 16.43060874938965,
+      "true_euclidean_rmse_mm": 23.043453216552734,
+      "coord_rmse_mm": 13.304144859313965,
+      "rot_deg": 8.081973993292626,
+      "ap_mae": 0.05935001000761986
+    },
+    "ACT (Zero Cloud)": {
+      "mean_euclidean_mm": 16.369171142578125,
+      "true_euclidean_rmse_mm": 22.98260498046875,
+      "coord_rmse_mm": 13.269011497497559,
+      "rot_deg": 8.081599273995975,
+      "ap_mae": 0.0573456846177578
+    }
+  },
+  "residual_stats": {
+    "MLP": {
+      "mean_delta_pos_mm": 2.2024457454681396,
+      "max_delta_pos_mm": 34.94314193725586,
+      "std_delta_pos_mm": 3.458956718444824
+    },
+    "ACT": {
+      "mean_delta_pos_mm": 1.6669992208480835,
+      "max_delta_pos_mm": 28.310659408569336,
+      "std_delta_pos_mm": 2.586885929107666
+    },
+    "CFM": {
+      "mean_delta_pos_mm": 7.314877033233643,
+      "max_delta_pos_mm": 75.60136413574219,
+      "std_delta_pos_mm": 6.880645275115967
+    }
+  },
+  "discrepancies": {
+    "Constant Predictor (H=16)": {
+      "diff_pos_mm": 0.0,
+      "diff_rot_deg": 0.0,
+      "diff_ap_mae": 0.0
+    },
+    "Constant Predictor (H=8)": {
+      "diff_pos_mm": 0.0,
+      "diff_rot_deg": 0.0,
+      "diff_ap_mae": 0.0
+    },
+    "Damped Kinematic Prior (H=8)": {
+      "diff_pos_mm": 0.0,
+      "diff_rot_deg": 0.0,
+      "diff_ap_mae": 0.0
+    },
+    "Direct Residual MLP": {
+      "diff_pos_mm": 0.0128936767578125,
+      "diff_rot_deg": -0.017967502726204287,
+      "diff_ap_mae": -6.757676601409912e-05
+    },
+    "Action Chunking with Transformers (ACT)": {
+      "diff_pos_mm": -0.031574249267578125,
+      "diff_rot_deg": -0.0018867553998180853,
+      "diff_ap_mae": -0.0001606084406375885
+    },
+    "Conditional Flow Matching (CFM)": {
+      "diff_pos_mm": -0.2852954864501953,
+      "diff_rot_deg": -0.07697119627300353,
+      "diff_ap_mae": 0.0006253570318222046
+    },
+    "Residual DP3 Policy": {
+      "diff_pos_mm": 0.017490386962890625,
+      "diff_rot_deg": 0.016577565356932666,
+      "diff_ap_mae": -0.0015136897563934326
+    }
+  }
+}

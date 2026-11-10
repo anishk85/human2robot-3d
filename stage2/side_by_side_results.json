@@ -1,0 +1,72 @@
+{
+  "Constant Predictor (H=16)": {
+    "pos_rmse_mm": 37.767269134521484,
+    "rot_deg": 11.217820650571644,
+    "ap_mae": 0.08300843089818954,
+    "latency_ms": 0.01,
+    "fps": 160000.0,
+    "vram_alloc_mb": 0.0,
+    "vram_res_mb": 0.0,
+    "architecture": "Scientific Baseline (H=16 Mean)"
+  },
+  "Constant Predictor (H=8)": {
+    "pos_rmse_mm": 21.296464920043945,
+    "rot_deg": 8.070881918550684,
+    "ap_mae": 0.057442452758550644,
+    "latency_ms": 0.01,
+    "fps": 80000.0,
+    "vram_alloc_mb": 0.0,
+    "vram_res_mb": 0.0,
+    "architecture": "Scientific Baseline (H=8 Mean)"
+  },
+  "Damped Kinematic Prior (H=8)": {
+    "pos_rmse_mm": 16.432710647583008,
+    "rot_deg": 8.070881918550684,
+    "ap_mae": 0.057442452758550644,
+    "latency_ms": 0.02,
+    "fps": 40000.0,
+    "vram_alloc_mb": 0.0,
+    "vram_res_mb": 0.0,
+    "architecture": "Extrapolated Velocity Prior (gamma=0.88)"
+  },
+  "Residual DP3 Policy": {
+    "pos_rmse_mm": 19.197622299194336,
+    "rot_deg": 10.270920115916631,
+    "ap_mae": 0.07506484538316727,
+    "latency_ms": 48.87,
+    "fps": 163.7,
+    "vram_alloc_mb": 63.14,
+    "vram_res_mb": 88.0,
+    "architecture": "PointNet++ + 1D Temporal U-Net (10 DDIM steps)"
+  },
+  "Direct Residual MLP": {
+    "pos_rmse_mm": 16.325773239135742,
+    "rot_deg": 8.060499001602077,
+    "ap_mae": 0.05978930741548538,
+    "latency_ms": 32.38,
+    "fps": 247.1,
+    "vram_alloc_mb": 55.69,
+    "vram_res_mb": 600.0,
+    "architecture": "PointNet++ + Pre-LayerNorm Residual Highway (1-step forward)"
+  },
+  "Action Chunking with Transformers (ACT)": {
+    "pos_rmse_mm": 16.356033325195312,
+    "rot_deg": 8.113405522033752,
+    "ap_mae": 0.05758361518383026,
+    "latency_ms": 33.95,
+    "fps": 235.6,
+    "vram_alloc_mb": 109.03,
+    "vram_res_mb": 646.0,
+    "architecture": "PointNet++ + Transformer CVAE (latent z in R^32, chunk queries)"
+  },
+  "Conditional Flow Matching (CFM)": {
+    "pos_rmse_mm": 18.337251663208008,
+    "rot_deg": 9.929632113511587,
+    "ap_mae": 0.06417456269264221,
+    "latency_ms": 36.1,
+    "fps": 221.6,
+    "vram_alloc_mb": 63.14,
+    "vram_res_mb": 646.0,
+    "architecture": "PointNet++ + 1D U-Net (Optimal Transport, 2-step Euler solver)"
+  }
+}

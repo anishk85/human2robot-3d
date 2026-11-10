@@ -52,6 +52,7 @@ class RobotDemonstrationDataset(Dataset):
         pred_horizon: int = 8,
         obs_horizon: int = 2,
         use_residual: bool = False,
+        use_object_context: bool = False,
         num_points: int = 1024,
         interaction_radius: float = 0.18,
         augment: bool = False,
@@ -62,6 +63,7 @@ class RobotDemonstrationDataset(Dataset):
         self.pred_horizon = pred_horizon
         self.obs_horizon = obs_horizon
         self.use_residual = use_residual
+        self.use_object_context = use_object_context
         self.num_points = num_points
         self.interaction_radius = interaction_radius
         self.augment = augment
@@ -205,9 +207,21 @@ class RobotDemonstrationDataset(Dataset):
 
         target_action = action_chunk - kin_prior if self.use_residual else action_chunk
 
+        # 6. Target Object Context (Phase 4 / R3)
+        grasp_idx = np.argmin(ep["ap"])
+        p_obj = ep["pos"][grasp_idx].astype(np.float64)
+        R_obj = ep["rot"][grasp_idx].astype(np.float64)
+        rel_p_obj = (R_t.T @ (p_obj - p_t)).astype(np.float32)
+        rel_R_obj = rot_to_six_d(R_t.T @ R_obj).astype(np.float32)
+        obj_token = np.concatenate([rel_p_obj, rel_R_obj]).astype(np.float32)  # (9,)
+
+        if self.use_object_context:
+            proprio = np.concatenate([proprio, obj_token]).astype(np.float32)  # (17,)
+
         return {
             "cloud": torch.from_numpy(cloud_pts).float(),
             "proprio": torch.from_numpy(proprio).float(),
+            "obj_token": torch.from_numpy(obj_token).float(),
             "action": torch.from_numpy(target_action).float(),
             "raw_action": torch.from_numpy(action_chunk).float(),
             "kin_prior": torch.from_numpy(kin_prior).float(),
