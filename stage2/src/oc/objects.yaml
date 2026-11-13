@@ -1,0 +1,30 @@
+# Manipulated objects, all resting upright on the table (z = 0 is the table top).
+# size: box -> full extents [x, y, z] in metres; cylinder -> [radius, height].
+# grasp_width is the jaw-closing dimension (must be < 0.100 m gripper stroke).
+# Sources: cardbox from mpc_ws/config/scenes/cardbox.yaml (SAM-3D mesh fit);
+# flask diameter from mpc_ws/config/scenes/flask.yaml (shortened, stood upright);
+# can and whitebox are PLACEHOLDERS - replace with tape-measured dimensions.
+cardbox:
+  shape: box
+  size: [0.1687, 0.0864, 0.0758]
+  mass: 0.12
+  friction: 1.0
+  rgba: [0.76, 0.61, 0.39, 1]
+flask:
+  shape: cylinder
+  size: [0.0365, 0.14]
+  mass: 0.30
+  friction: 1.6
+  rgba: [0.72, 0.45, 0.20, 1]
+can:
+  shape: cylinder
+  size: [0.033, 0.12]
+  mass: 0.20
+  friction: 1.2
+  rgba: [0.80, 0.10, 0.10, 1]
+whitebox:
+  shape: box
+  size: [0.14, 0.055, 0.045]
+  mass: 0.08
+  friction: 1.0
+  rgba: [0.95, 0.95, 0.95, 1]
