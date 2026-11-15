@@ -18,7 +18,7 @@ import torch
 os.environ.setdefault("MUJOCO_GL", "egl")
 from .env import placements  # noqa: E402
 from .evaluate import rollout, summarise  # noqa: E402
-from .policy import DP3, EMA, load_demos  # noqa: E402
+from .policy import DP3, EMA, load_demos, shift_aug  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
 DEMOS = REPO / "stage2" / "data" / "oc" / "demos"
@@ -37,6 +37,8 @@ def main():
     ap.add_argument("--use-state", action="store_true")
     ap.add_argument("--val-every", type=int, default=2000)
     ap.add_argument("--val-n", type=int, default=20)
+    ap.add_argument("--shift-aug", type=float, nargs=2, default=None, metavar=("MAX_DX", "MAX_DY"),
+                    help="random in-plane translation of the whole cloud, e.g. 0.15 0.10 (off by default)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
@@ -50,7 +52,7 @@ def main():
         D = {k: (v[keep] if k != "cloud" else v) for k, v in D.items()}
     n_eps = int(D["ep"].max()) + 1
     out = Path(a.out or REPO / "stage2" / "checkpoints_oc" /
-               f"{a.obj}_dp3{'_state' if a.use_state else ''}_e{n_eps}_s{a.seed}")
+               f"{a.obj}_dp3{'_state' if a.use_state else ''}{'_shift' if a.shift_aug else ''}_e{n_eps}_s{a.seed}")
     out.mkdir(parents=True, exist_ok=True)
 
     act_lo, act_hi = D["act"].reshape(-1, 6).min(0), D["act"].reshape(-1, 6).max(0)
@@ -76,6 +78,8 @@ def main():
         b = torch.randint(0, N, (a.batch,), device=dev)
         clouds = cloud[idx[b]].float()                              # (B, n_obs, P, 3)
         clouds = clouds + 0.002 * torch.randn_like(clouds)          # light point jitter
+        if a.shift_aug:
+            clouds = shift_aug(clouds, a.shift_aug)
         loss = pol.loss(clouds, act[b], state[b] if a.use_state else None)
         opt.zero_grad(set_to_none=True)
         loss.backward()

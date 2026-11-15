@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from oc.policy import DP3, load_demos, yaw_feat  # noqa: E402
+from oc.policy import DP3, load_demos, shift_aug, yaw_feat  # noqa: E402
 from oc.source_demo import TAKES, extract_skill  # noqa: E402
 
 
@@ -38,6 +38,17 @@ def test_policy_uses_cloud():
     a = pol.cond(torch.randn(1, 2, 256, 3))
     b = pol.cond(torch.randn(1, 2, 256, 3) + 0.3)
     assert (a - b).abs().max() > 1e-3
+
+
+def test_shift_aug_is_rigid_in_plane_translation():
+    """One offset per sample, shared by all frames and points; z untouched; within bounds."""
+    torch.manual_seed(0)
+    c = torch.randn(64, 2, 32, 3)
+    d = shift_aug(c, (0.15, 0.10)) - c
+    assert torch.allclose(d, d[:, :1, :1].expand_as(d), atol=1e-6)   # rigid: same offset everywhere in a sample
+    assert d[..., 2].abs().max() == 0
+    assert d[..., 0].abs().max() <= 0.15 and d[..., 1].abs().max() <= 0.10
+    assert d[:, 0, 0, 0].std() > 0.03                        # offsets actually vary across samples
 
 
 def test_yaw_feat_is_pi_symmetric():

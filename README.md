@@ -9,6 +9,23 @@ Translating monocular and multi-view video of human hands into the standard 3D a
 
 Operates entirely with **standard RGB cameras and bare hands** — no data gloves, wearable tracking rigs, or optical markers.
 
+<table>
+<tr>
+<td align="center"><img src="stage2/docs/media/cardbox_interp_success.gif" width="360"><br><sub>A DP3 policy trained from <b>one bare-hand video</b> places the box on the green goal at a placement it has never seen.</sub></td>
+<td align="center"><img src="stage2/docs/media/cardbox_extrap_failure.gif" width="360"><br><sub>Open problem: with the box in the held-out outer ring of the table, the same policy pushes it instead of grasping it.</sub></td>
+</tr>
+</table>
+
+---
+
+## Project Status (15 Nov 2026)
+
+| Stage | What it does | Status |
+|---|---|---|
+| **Stage 1:** perception | Bare-hand video → metric virtual TCP trajectory (position, rotation, aperture, grasp) | ✅ Done. Benchmarked on HO-Cap and HO-3D ([results](#key-benchmark-findings)). |
+| **Robot feasibility** | UR5e IK and MPC tracking of the extracted trajectories | ✅ Done. 82.4% full 6-DoF feasible. |
+| **Stage 2:** policy learning | One human video per object → closed-loop UR5e pick-and-place policy in MuJoCo | 🟡 Pipeline done; first result in (cardbox: **60%** at unseen placements, 10% outside the training region). Remaining objects and the extrapolation fix are training. See [Stage 2](#stage-2-from-one-human-video-to-a-closed-loop-policy). |
+
 ---
 
 ## Core Organizing Principle
@@ -67,6 +84,29 @@ All components are measured against ground-truth benchmarks (**HO-Cap** and **HO
 
 ---
 
+## Stage 2: From One Human Video to a Closed-Loop Policy
+
+![Stage 2 pipeline](stage2/docs/oc_pipeline.svg)
+
+Each bare-hand video becomes an **object-relative skill**. The skill is retargeted to random object and goal placements in MuJoCo, and only demos that physically succeed are kept: 200 / 200 per video. These train a **DP3 policy** that sees the object and goal in a rendered point cloud and gets no robot-state input. Full details: [stage2/README.md](stage2/README.md).
+
+**First closed-loop result (cardbox).** 50 fresh placements per set, physical success, 95% Wilson interval:
+
+| Method | Unseen placements, training region | Held-out outer ring |
+|---|---|---|
+| B0: replay the human motion where it happened | 0% [0, 7] | 0% [0, 7] |
+| B1: retarget the skill to the true object pose (privileged, open-loop) | 100% [93, 100] | 100% [93, 100] |
+| **DP3 (ours, closed-loop from point clouds)** | **60% [46, 72]** | **10% [4, 21]** |
+| DP3 with its point cloud zeroed (sanity check) | 0% [0, 7] | 0% [0, 7] |
+
+- **The learned policy relies on what it sees:** blanking the cloud drops it to 0%.
+- **It extrapolates poorly** to unseen parts of the table. A translation augmentation is training to address this.
+- **Still running:** results for flask, can and whitebox.
+
+> The first Stage 2 attempt (random-noise clouds in simulation, a hand-only observation, a leaked grasp target) was audited and superseded. Its numbers should not be cited. See the [audit](stage2/README.md#audit-of-the-earlier-stage-2-attempt-superseded).
+
+---
+
 ## Repository Structure
 
 ```
@@ -85,18 +125,20 @@ All components are measured against ground-truth benchmarks (**HO-Cap** and **HO
 │   │   ├── object_pose.py      # Tabletop 6D object pose fitting
 │   │   ├── mano_convert.py     # MANO model pickle to native numpy (.npz) converter
 │   │   └── viz_rerun.py        # 3D interactive inspection via Rerun SDK
-├── stage2/                     # 3D Diffusion Policy (DP3) & Imitation Learning
-│   ├── requirements.txt        # Policy training dependencies
-│   ├── README.md               # Architecture & empirical benchmark guide
-│   ├── data/synth/             # Procedural demonstration episodes
-│   ├── checkpoints/            # Trained policy weights (.pt)
-│   └── src/
-│       ├── dataset.py          # Canonical TCP-frame loader with action chunking
-│       ├── synth_episodes.py   # Procedural episode generator
-│       ├── train.py            # DP3 training engine with AMP FP16
-│       ├── eval_policy.py      # Scientific benchmark vs Constant Predictor control
-│       ├── sim_rollout.py      # Closed-loop MuJoCo rollout with Pinocchio IK
-│       └── models/             # PointNet++ local encoder, 1D U-Net, LinearNormalizer, DP3Policy
+├── stage2/                     # Few-demo policy learning (object-centric, see stage2/README.md)
+│   ├── README.md               # Pipeline, results, and the audit of the earlier stage2 code
+│   ├── docs/oc_pipeline.svg    # Pipeline diagram
+│   ├── docs/media/             # Rollout GIFs used in the READMEs
+│   ├── src/oc/                 # CURRENT pipeline: one human video -> closed-loop robot policy
+│   │   ├── source_demo.py      # Object-relative skill from a Stage-1 hand track
+│   │   ├── env.py              # MuJoCo UR5e pick-place, rendered depth clouds, physical success
+│   │   ├── replay.py           # B0 placement-blind / B1 object-relative replay baselines
+│   │   ├── generate.py         # Sim-verified synthetic demos from one skill
+│   │   ├── policy.py, train.py # DP3 (simple encoder, no robot state), shift augmentation, closed-loop ckpt selection
+│   │   └── evaluate.py         # Closed-loop eval, Wilson 95% CIs, interp/extrap sets
+│   ├── src/*.py, src/models/   # SUPERSEDED first attempt (kept for reference; see audit)
+│   └── tests/                  # test_oc_env.py, test_oc_policy.py
+├── robot/                      # UR5e feasibility analysis
 │   ├── activate.sh             # Robot environment activation (mpc)
 │   ├── feasibility_study.py    # Multi-demo inverse kinematics feasibility tester
 │   ├── orientation_budget.py   # Analysis of required tool roll/pitch/yaw angles
@@ -191,22 +233,23 @@ Test whether the extracted demonstration trajectory is kinematically executable 
 python3 robot/feasibility_study.py
 ```
 
-### Stage 2: 3D Policy Training (DP3)
+### Stage 2 Policy Training
 
-Train the 3D diffusion policy on canonical TCP-frame point clouds and proprioception:
+Uses the repo `.venv` (torch 2.6 cu124, mujoco 3.16, pinocchio 4.1). Times are for an RTX 2050 (4 GB).
 
 ```bash
-# 1. Generate benchmark pick-and-place demonstration episodes:
-python3 stage2/src/synth_episodes.py --n 64 --out stage2/data/synth
+cd stage2/src && export MUJOCO_GL=egl
+python -m oc.source_demo                                   # 4 hand tracks -> 4 skills
+python -m oc.replay --obj cardbox --mode b1 --skill ../data/oc/skills/cardbox.json --n 30
+python -m oc.generate --n 200 --workers 12                 # 200 verified demos per video, 2-5 min
+python -m oc.train --obj cardbox --steps 30000 --val-every 5000              # DP3, ~2M params, ~1 h
+python -m oc.evaluate --obj cardbox --ckpt ../checkpoints_oc/<run>/best.pt --ablations --video   # ~20 min
+```
 
-# 2. Train DP3 on local RTX 2050 (AMP FP16, peak VRAM ~785 MB):
-python3 stage2/src/train.py --data-dir stage2/data/synth --batch-size 32 --epochs 50
+Tests (from the repo root; the env var keeps ROS Humble's pytest plugins from loading):
 
-# 3. Evaluate against the scientific Constant Predictor control baseline:
-python3 stage2/src/eval_policy.py --checkpoint stage2/checkpoints/best_checkpoint.pt
-
-# 4. Run closed-loop MuJoCo simulation rollout with Pinocchio IK:
-python3 stage2/src/sim_rollout.py --checkpoint stage2/checkpoints/best_checkpoint.pt
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 MUJOCO_GL=egl python -m pytest stage2/tests/test_oc_env.py stage2/tests/test_oc_policy.py -q
 ```
 
 ---

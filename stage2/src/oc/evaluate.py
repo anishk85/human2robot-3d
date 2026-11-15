@@ -34,6 +34,19 @@ def load_policy(path, device):
     return pol, ck
 
 
+def save_video(path, frames, fps=10):
+    """Write frames as mp4; fall back to GIF when imageio has no ffmpeg/pyav backend."""
+    import imageio.v2 as iio
+    try:
+        iio.mimsave(path, frames, fps=fps)
+        return str(path)
+    except ValueError:
+        gif = str(Path(path).with_suffix(".gif"))
+        iio.mimsave(gif, frames, duration=1000 / fps, loop=0)
+        print(f"no mp4 backend (pip install 'imageio[ffmpeg]'); wrote {gif}", flush=True)
+        return gif
+
+
 def rollout(policy, obj, plist, device, n_exec=8, max_steps=140, seed=0, cloud_mode="real",
             batch=10, video_path=None):
     """Run the policy closed-loop on each placement; returns list of success dicts."""
@@ -76,8 +89,7 @@ def rollout(policy, obj, plist, device, n_exec=8, max_steps=140, seed=0, cloud_m
         for i, env in enumerate(E):
             out.append(done[i] if done[i] is not None else env.success())
         if frames:
-            import imageio.v2 as iio
-            iio.mimsave(video_path, frames, fps=10)
+            save_video(video_path, frames)
     return out
 
 

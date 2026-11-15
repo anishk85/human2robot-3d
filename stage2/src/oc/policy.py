@@ -128,6 +128,20 @@ class EMA:
 
 
 # ---------------------------------------------------------------- data
+def shift_aug(clouds, max_xy):
+    """Translate each sample's whole cloud by one random in-plane offset (same for all n_obs frames).
+
+    clouds: (B, n_obs, N, 3). Actions are relative to the current TCP, and the gripper, object and
+    goal all move together, so the relative geometry -- and therefore the target action -- is
+    unchanged. This stops the point encoder (absolute xyz, no translation invariance) from tying the
+    skill to where it saw objects in TRAIN_REGION. z is never shifted (table height is fixed).
+    """
+    B = clouds.shape[0]
+    lim = torch.tensor([max_xy[0], max_xy[1], 0.0], device=clouds.device, dtype=clouds.dtype)
+    off = (2 * torch.rand(B, 1, 1, 3, device=clouds.device, dtype=clouds.dtype) - 1) * lim
+    return clouds + off
+
+
 def yaw_feat(yaw):
     return np.stack([np.sin(2 * yaw), np.cos(2 * yaw)], -1)
 
