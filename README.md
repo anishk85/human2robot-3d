@@ -24,7 +24,7 @@ Operates entirely with **standard RGB cameras and bare hands** — no data glove
 |---|---|---|
 | **Stage 1:** perception | Bare-hand video → metric virtual TCP trajectory (position, rotation, aperture, grasp) | ✅ Done. Benchmarked on HO-Cap and HO-3D ([results](#key-benchmark-findings)). |
 | **Robot feasibility** | UR5e IK and MPC tracking of the extracted trajectories | ✅ Done. 82.4% full 6-DoF feasible. |
-| **Stage 2:** policy learning | One human video per object → closed-loop UR5e pick-and-place policy in MuJoCo | 🟡 Pipeline done; first result in (cardbox: **60%** at unseen placements, 10% outside the training region). Remaining objects and the extrapolation fix are training. See [Stage 2](#stage-2-from-one-human-video-to-a-closed-loop-policy). |
+| **Stage 2:** policy learning | One human video per object → closed-loop UR5e pick-and-place policy in MuJoCo | 🟡 Pipeline done; results for all four objects in (**52–96%** at unseen placements inside the training region, **4–26%** outside it). Fixing the outside-region gap is next. See [Stage 2](#stage-2-from-one-human-video-to-a-closed-loop-policy). |
 
 ---
 
@@ -90,18 +90,19 @@ All components are measured against ground-truth benchmarks (**HO-Cap** and **HO
 
 Each bare-hand video becomes an **object-relative skill**. The skill is retargeted to random object and goal placements in MuJoCo, and only demos that physically succeed are kept: 200 / 200 per video. These train a **DP3 policy** that sees the object and goal in a rendered point cloud and gets no robot-state input. Full details: [stage2/README.md](stage2/README.md).
 
-**First closed-loop result (cardbox).** 50 fresh placements per set, physical success, 95% Wilson interval:
+**Closed-loop results.** One DP3 policy per object, 50 fresh placements per set, physical success, 95% Wilson interval, one training seed. On every object, B0 (replay the human motion where it happened) scores 0% [0, 7] and B1 (retarget the skill to the *true* object pose, open-loop) scores 100% [93, 100].
 
-| Method | Unseen placements, training region | Held-out outer ring |
-|---|---|---|
-| B0: replay the human motion where it happened | 0% [0, 7] | 0% [0, 7] |
-| B1: retarget the skill to the true object pose (privileged, open-loop) | 100% [93, 100] | 100% [93, 100] |
-| **DP3 (ours, closed-loop from point clouds)** | **60% [46, 72]** | **10% [4, 21]** |
-| DP3 with its point cloud zeroed (sanity check) | 0% [0, 7] | 0% [0, 7] |
+| Object | DP3: unseen placements, training region | DP3: held-out outer ring | DP3 with point cloud zeroed |
+|---|---|---|---|
+| flask | **96%** [87, 99] | 24% [14, 37] | 0% |
+| whitebox | **76%** [63, 86] | 14% [7, 26] | 0% |
+| cardbox | **60%** [46, 72] | 10% [4, 21] | 0% |
+| cardbox + translation augmentation | 58% [44, 71] | **26%** [16, 40] | 0% |
+| can | **52%** [39, 65] | 4% [1, 14] | 0% |
 
-- **The learned policy relies on what it sees:** blanking the cloud drops it to 0%.
-- **It extrapolates poorly** to unseen parts of the table. A translation augmentation is training to address this.
-- **Still running:** results for flask, can and whitebox.
+- **The learned policies rely on what they see:** blanking the cloud drops every one to 0%.
+- **Inside the training region they work to varying degrees,** well above the scene-blind baseline but below B1, which is given the true object pose.
+- **They extrapolate poorly** to unseen parts of the table (4–26%). A translation augmentation helped cardbox (10% → 26%) and is the only fix tried so far.
 
 > The first Stage 2 attempt (random-noise clouds in simulation, a hand-only observation, a leaked grasp target) was audited and superseded. Its numbers should not be cited. See the [audit](stage2/README.md#audit-of-the-earlier-stage-2-attempt-superseded).
 

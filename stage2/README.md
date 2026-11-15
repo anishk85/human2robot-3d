@@ -7,9 +7,9 @@
 > **Status (15 Nov 2026)**
 > - ✅ Pipeline built and tested: skill extraction → MuJoCo env → replay baselines → synthetic demos → DP3 → closed-loop eval (12 unit tests).
 > - ✅ Synthetic demos: 200 / 200 verified per object, from **one human video each**.
-> - ✅ **First closed-loop result (cardbox):** DP3 succeeds at **60%** of unseen placements inside the training region, and **0%** with its point cloud zeroed. It is using what it sees.
-> - ⚠️ Placements outside the training region: **10%**. A translation augmentation to fix this is training now.
-> - ⏳ Running: flask, can and whitebox (30k steps each), and cardbox with the augmentation.
+> - ✅ **Closed-loop results for all four objects.** DP3 succeeds at **52–96%** of unseen placements inside the training region (flask 96%, whitebox 76%, cardbox 60%, can 52%), and at **0%** with its point cloud zeroed on every object. It is using what it sees.
+> - ⚠️ **Placements outside the training region: 4–26%.** This is the main open problem. A translation augmentation raised cardbox from 10% to 26%; the other objects were trained without it.
+> - ⏳ Next: wider-region demos, ablations (`--use-state`, demo count, human vs hand-written skill), more seeds.
 
 <table>
 <tr>
@@ -98,22 +98,26 @@ One human video per object, 200 placements tried:
 
 Every retargeted demo succeeded. Each object took 2–5 minutes on 12 CPU workers. Can and whitebox episodes are about twice as long because their human carries were slower (`carry_speed`).
 
-### DP3 closed-loop: cardbox
+### DP3 closed-loop, all four objects
 
-50 fresh placements per set (seed 1000, never used for training or checkpoint selection), physical success, 95% Wilson interval. Checkpoint: `checkpoints_oc/cardbox_dp3_e200_s0_30k/best.pt` (200 synthetic demos, 30k steps).
+One policy per object, trained on that object's 200 synthetic demos for 30k steps (one seed). Evaluated on 50 fresh placements per set (seed 1000, never used for training or checkpoint selection); physical success, 95% Wilson interval. B0 scores 0% [0, 7] and B1 (*given the true object pose*) 100% [93, 100] on every object and both sets.
 
-| Method | `interp` (unseen placements, training region) | `extrap` (held-out outer ring) |
-|---|---|---|
-| B0 placement-blind replay | 0% [0, 7] | 0% [0, 7] |
-| B1 object-relative replay (*given the true object pose*) | 100% [93, 100] | 100% [93, 100] |
-| **DP3, closed-loop from point clouds** | **60% [46, 72]** | **10% [4, 21]** |
-| DP3, cloud zeroed (sanity) | 0% [0, 7] | 0% [0, 7] |
+| Object | `interp` (unseen placements, training region) | `extrap` (held-out outer ring) | Cloud zeroed (both sets) |
+|---|---|---|---|
+| flask | **96%** [87, 99] | 24% [14, 37] | 0% |
+| whitebox | **76%** [63, 86] | 14% [7, 26] | 0% |
+| cardbox | **60%** [46, 72] | 10% [4, 21] | 0% |
+| cardbox, `--shift-aug 0.15 0.10` | 58% [44, 71] | **26%** [16, 40] | 0% |
+| can | **52%** [39, 65] | 4% [1, 14] | 0% |
 
-- **The policy uses its observation.** Zeroing the cloud takes it from 60% to 0%. The earlier attempt failed exactly this check: its zeroed cloud scored the same as the real one.
-- **It beats the scene-blind baseline by a wide margin** at new placements inside the training region, but is still below B1, which is open-loop and is given the true pose.
-- **It does not yet extrapolate** to the outer ring of the table (10%). This is what the translation augmentation targets.
+Checkpoints and logs: `checkpoints_oc/<obj>_dp3_e200_s0_30k/` (`cardbox_dp3_shift_e200_s0_30k` for the augmented run); each has `eval_<obj>.json` and `train_log.json`.
 
-**Training length.** Closed-loop validation success (20 placements, seed 777) during the 30k-step run:
+- **Every policy uses its observation.** Zeroing the cloud takes each one to 0 of 50, in both sets. The earlier attempt failed exactly this check: its zeroed cloud scored the same as the real one.
+- **Inside the training region it works to varying degrees,** well above the scene-blind baseline but below B1, which is open-loop and is given the true pose. Flask (a cylinder) is nearly solved; can is hardest. Can's human carry is the slowest (0.06 m/s), giving episodes twice as long as flask's, which may be why, but this has not been tested.
+- **It does not yet extrapolate.** On the held-out outer ring it scores 4–26%, for every object. Translation augmentation raised cardbox from 10% to 26% without changing `interp`; the intervals overlap slightly and this is one seed, so it is suggestive, not conclusive.
+- **Checkpoint selection is noisy.** The best checkpoint is chosen on 20 validation placements. Can's validation score swung 12 → 9 → 14 → 10 over the last steps, and its best (14/20 = 70%) overstates the 52% measured on 50 test placements.
+
+**Training length (cardbox).** Closed-loop validation success (20 placements, seed 777) during the 30k-step run:
 
 | Step | 5k | 10k | 15k | 20k | 25k | 30k |
 |---|---|---|---|---|---|---|
@@ -122,13 +126,15 @@ Every retargeted demo succeeded. Each object took 2–5 minutes on 12 CPU worker
 
 A first 6k-step run reached only 1/20. Its failures (lifts in 8/20, releases in 2/20, median 252 mm from the goal) and a 19 mm open-loop error on its own training data pointed to under-training rather than missing observations: the goal pad keeps about 30 of 512 points in every cloud.
 
-### In progress
+### Next
 
-| Run | Status |
+| Item | Status |
 |---|---|
-| flask, can, whitebox: DP3, 30k steps, full evaluation | training (sequential) |
-| cardbox with `--shift-aug 0.15 0.10` | training; compare against the 60% / 10% above |
+| Wider-region demos, to fix `extrap` | not started (changes what `extrap` means: a narrower, further-out ring) |
+| `--shift-aug` for flask, can and whitebox | not started; only cardbox has it |
 | `--use-state` copycat ablation, `--max-eps` demo-count scaling | not started |
+| Human-derived vs hand-written skill under DP3 | not started |
+| More seeds for the main configuration | not started |
 
 ---
 
@@ -165,8 +171,8 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 MUJOCO_GL=egl python -m pytest stage2/tests/tes
 - **Fixed gripper orientation.** The gripper always grasps top-down and only yaw varies. The human's wrist orientation (Stage-1 rotation error is about 9°) is not transferred.
 - **No exact table frame.** Without the raw videos (and their ArUco tags), the up direction is assumed to be the camera's axis and heights come from object geometry. With the videos, `stage1/src/table_mask.py::table_frame` would give the exact frame.
 - **Small human contribution so far.** The human contributes path shape, approach direction and timing. A hand-written skill also scores 100% under B1, so the value of the human demo must be shown with ablations, not assumed.
-- **Weak extrapolation so far.** 10% on the held-out outer ring for cardbox. The translation augmentation shifts the object and goal together, so it does not vary the object-to-goal offset.
-- **One seed.** All DP3 numbers so far come from a single training seed.
+- **Weak extrapolation.** 4–26% on the held-out outer ring across all objects. The translation augmentation shifts the object and goal together, so it does not vary the object-to-goal offset, and it was only tried on cardbox.
+- **One seed.** All DP3 numbers come from a single training seed, and checkpoints are chosen on 20 validation placements, so differences of 10–20 points between objects should not be over-read.
 
 ---
 
